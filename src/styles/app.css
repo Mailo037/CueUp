@@ -232,6 +232,9 @@ a {
   color: var(--accent-fg);
 }
 
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
 .display {
   font-family: var(--font-display);
   font-weight: var(--display-weight);
@@ -553,13 +556,13 @@ a {
 }
 .preview-fill {
   position: absolute;
-  inset: 0 62% 0 0;
+  inset: 0 calc(100% - var(--p, 38%)) 0 0;
   border-radius: inherit;
   background: var(--bar-fill);
 }
 .preview-head {
   position: absolute;
-  left: 38%;
+  left: var(--p, 38%);
   top: 50%;
   width: 14px;
   height: 14px;
@@ -1313,7 +1316,7 @@ a {
 [data-design='pop'] .chat {
   box-shadow: var(--shadow);
 }
-[data-design='pop'] .hero-title span {
+[data-design='pop'] .hero-title .hl {
   background: linear-gradient(transparent 58%, var(--accent-2) 58%, var(--accent-2) 90%, transparent 90%);
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
@@ -1548,5 +1551,316 @@ a {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* =====================================================================
+   Klar in motion: quiet layout, soft blur transitions.
+   Everything settles from a light blur into focus, like a lens finding its point.
+   Animations end with no filter left behind (fill-mode: backwards), so nothing
+   stays blurred or creates extra layers once it has arrived.
+   ===================================================================== */
+[data-design='klar'] {
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --glass: color-mix(in srgb, var(--bg) 72%, transparent);
+  --sheen: rgba(255, 255, 255, 0.28);
+}
+@media (prefers-color-scheme: dark) {
+  [data-design='klar'] {
+    --sheen: rgba(0, 0, 0, 0.1);
+  }
+}
+[data-design='klar'] body {
+  overflow-x: clip;
+}
+
+/* Frosted header that stays on top while you scroll */
+[data-design='klar'] .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+[data-design='klar'] .topbar::before {
+  content: '';
+  position: absolute;
+  inset: 0 calc(50% - 50vw);
+  z-index: -1;
+  background: var(--glass);
+  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  backdrop-filter: saturate(180%) blur(18px);
+  border-bottom: 1px solid transparent;
+  opacity: 0;
+  transition:
+    opacity 0.4s var(--ease),
+    border-color 0.4s var(--ease);
+}
+[data-design='klar'][data-scrolled] .topbar::before {
+  opacity: 1;
+  border-bottom-color: var(--line);
+}
+[data-design='klar'] .room .side {
+  top: 76px;
+}
+[data-design='klar'] .picker-menu {
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes k-focus {
+    from {
+      opacity: 0;
+      filter: blur(12px);
+      transform: translateY(10px);
+    }
+  }
+  @keyframes k-focus-sm {
+    from {
+      opacity: 0;
+      filter: blur(6px);
+      transform: translateY(5px);
+    }
+  }
+  @keyframes k-pop {
+    from {
+      opacity: 0;
+      filter: blur(8px);
+      transform: scale(0.96);
+    }
+  }
+  @keyframes k-swap {
+    from {
+      opacity: 0;
+      filter: blur(4px);
+    }
+  }
+  @keyframes k-ring {
+    0% {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 45%, transparent);
+    }
+    70%,
+    100% {
+      box-shadow: 0 0 0 9px color-mix(in srgb, var(--ok) 0%, transparent);
+    }
+  }
+  @keyframes k-breathe {
+    from {
+      opacity: 0.55;
+      transform: scale(0.96) translate(-2%, 1%);
+    }
+    to {
+      opacity: 0.9;
+      transform: scale(1.04) translate(2%, -1%);
+    }
+  }
+  @keyframes k-float {
+    0% {
+      transform: translate(-50%, 0) scale(0.6);
+      opacity: 0;
+      filter: blur(6px);
+    }
+    14% {
+      transform: translate(-50%, -18px) scale(1.12);
+      opacity: 1;
+      filter: blur(0);
+    }
+    70% {
+      opacity: 1;
+      filter: blur(0);
+    }
+    100% {
+      transform: translate(-50%, -200px) scale(0.95);
+      opacity: 0;
+      filter: blur(8px);
+    }
+  }
+  @keyframes k-shimmer {
+    to {
+      background-position: -200% 0;
+    }
+  }
+
+  /* Page changes */
+  [data-design='klar']::view-transition-old(root) {
+    animation: 0.26s var(--ease) both k-out;
+  }
+  [data-design='klar']::view-transition-new(root) {
+    animation: 0.5s var(--ease) both k-in;
+  }
+  @keyframes k-out {
+    to {
+      opacity: 0;
+      filter: blur(10px);
+      transform: scale(0.992);
+    }
+  }
+  @keyframes k-in {
+    from {
+      opacity: 0;
+      filter: blur(10px);
+      transform: scale(1.008);
+    }
+  }
+
+  /* Start page: the headline comes into focus word by word */
+  [data-design='klar'] .hero-title .w {
+    display: inline-block;
+    animation: k-focus 0.9s var(--ease) backwards;
+    animation-delay: calc(80ms + var(--i, 0) * 70ms);
+  }
+  [data-design='klar'] .hero .lead {
+    animation: k-focus 0.9s var(--ease) 0.36s backwards;
+  }
+  [data-design='klar'] .hero .start {
+    animation: k-focus 0.9s var(--ease) 0.46s backwards;
+  }
+  [data-design='klar'] .hero .join {
+    animation: k-focus 0.9s var(--ease) 0.56s backwards;
+  }
+  [data-design='klar'] .preview-screen {
+    animation: k-pop 1.1s var(--ease) 0.25s backwards;
+  }
+  [data-design='klar'] .preview-caption {
+    animation: k-focus-sm 0.8s var(--ease) 0.7s backwards;
+  }
+  [data-design='klar'] .preview {
+    position: relative;
+    isolation: isolate;
+  }
+  [data-design='klar'] .preview::before {
+    content: '';
+    position: absolute;
+    inset: 6% 4% 18%;
+    z-index: -1;
+    border-radius: 40%;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--accent-2) 30%, transparent), transparent);
+    filter: blur(48px);
+    animation: k-breathe 9s ease-in-out infinite alternate;
+  }
+  [data-design='klar'] .preview-fill,
+  [data-design='klar'] .preview-head {
+    transition:
+      inset 1s linear,
+      left 1s linear;
+  }
+  [data-design='klar'] .preview-caption .dot-live {
+    animation: k-ring 2.4s var(--ease) infinite;
+  }
+
+  /* Sections further down settle into focus as they scroll in */
+  @supports (animation-timeline: view()) {
+    [data-design='klar'] .section-title,
+    [data-design='klar'] .step,
+    [data-design='klar'] .extra {
+      animation: k-focus linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 90%;
+    }
+  }
+
+  /* Buttons: lift on hover, press in on click, a light sweep across the main button */
+  [data-design='klar'] .btn {
+    transition:
+      transform 0.3s var(--ease),
+      box-shadow 0.3s var(--ease),
+      background-color 0.2s ease,
+      border-color 0.2s ease;
+  }
+  [data-design='klar'] .btn:not(:disabled):hover {
+    transform: translateY(-1px);
+  }
+  [data-design='klar'] .btn:not(:disabled):active {
+    transform: scale(0.97);
+    transition-duration: 0.08s;
+  }
+  [data-design='klar'] .btn-primary {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+  }
+  [data-design='klar'] .btn-primary:not(:disabled):hover {
+    filter: none;
+    box-shadow: 0 8px 24px -10px color-mix(in srgb, var(--accent) 70%, transparent);
+  }
+  [data-design='klar'] .btn-primary::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(105deg, transparent 30%, var(--sheen) 50%, transparent 70%);
+    transform: translateX(-120%);
+    transition: transform 0.8s var(--ease);
+  }
+  [data-design='klar'] .btn-primary:not(:disabled):hover::after {
+    transform: translateX(120%);
+  }
+  [data-design='klar'] .input {
+    transition:
+      border-color 0.25s var(--ease),
+      box-shadow 0.35s var(--ease);
+  }
+
+  /* Text that changes in place (copy button, status) */
+  [data-design='klar'] .swap {
+    display: inline-block;
+    animation: k-swap 0.35s var(--ease) backwards;
+  }
+
+  /* Menus and cards that appear */
+  [data-design='klar'] .picker-menu {
+    transform-origin: top right;
+    animation: k-pop 0.28s var(--ease) backwards;
+  }
+  [data-design='klar'] .gate-card {
+    animation: k-pop 0.8s var(--ease) 0.05s backwards;
+  }
+  [data-design='klar'] .invite,
+  [data-design='klar'] .change,
+  [data-design='klar'] .empty {
+    animation: k-focus-sm 0.6s var(--ease) backwards;
+  }
+  [data-design='klar'] .screen-banner,
+  [data-design='klar'] .screen-error {
+    animation: k-pop 0.45s var(--ease) backwards;
+  }
+
+  /* Room: the stage and the side panel come in together, the video sharpens last */
+  [data-design='klar'] .stage {
+    animation: k-focus 0.8s var(--ease) backwards;
+  }
+  [data-design='klar'] .side {
+    animation: k-focus 0.8s var(--ease) 0.12s backwards;
+  }
+  [data-design='klar'] .screen-player {
+    animation: k-swap 1s var(--ease) 0.2s backwards;
+  }
+  [data-design='klar'] .person,
+  [data-design='klar'] .msg,
+  [data-design='klar'] .evt {
+    animation: k-focus-sm 0.45s var(--ease) backwards;
+  }
+  [data-design='klar'] .status-live .status-dot {
+    animation: k-ring 2.4s var(--ease) infinite;
+  }
+  [data-design='klar'] .reaction {
+    animation-name: k-float;
+  }
+  [data-design='klar'] .reaction-btn {
+    transition: transform 0.3s var(--ease), background-color 0.2s ease;
+  }
+  [data-design='klar'] .reaction-btn:hover {
+    transform: translateY(-3px) scale(1.08);
+  }
+  [data-design='klar'] .reaction-btn:active {
+    transform: scale(0.88);
+    transition-duration: 0.08s;
+  }
+  [data-design='klar'] .loading {
+    background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 40%, var(--fg) 50%, var(--muted) 60%, var(--muted) 100%) 0 0 / 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: k-shimmer 1.8s linear infinite;
   }
 }

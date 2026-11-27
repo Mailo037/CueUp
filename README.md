@@ -8,7 +8,7 @@ CueUp gibt es in drei Formen:
 |---|---|---|
 | **Webseite** | läuft auf Vercel | YouTube-Links und direkte Video-Links (.mp4, .webm, .m3u8) |
 | **Handy-App** | dieselbe Seite, als App installiert (PWA) | Videos aus der YouTube-App direkt an CueUp teilen |
-| **Browser-Erweiterung** | Chrome, Edge, Brave, Opera | jede Seite mit eigenem Video-Player |
+| **Browser-Erweiterung** | Chrome, Edge, Brave, Opera (ab Chrome 116) | jede Seite mit eigenem Video-Player, als Seitenleiste |
 
 ## So funktioniert's
 
@@ -22,17 +22,30 @@ Deshalb braucht CueUp **keinen eigenen Server** und läuft als einfache statisch
 
 ## Drei Designs
 
-In der App oben rechts umschaltbar. Die Wahl wird im Browser gespeichert.
+In der App oben rechts umschaltbar. Die Wahl wird im Browser gespeichert. Standard ist **Klar**.
 
-| Kino | Pop | Klar |
+| Klar | Kino | Pop |
 |---|---|---|
-| ![Kino](docs/designs/kino.webp) | ![Pop](docs/designs/pop.webp) | ![Klar](docs/designs/klar.webp) |
+| ![Klar](docs/designs/klar.webp) | ![Kino](docs/designs/kino.webp) | ![Pop](docs/designs/pop.webp) |
 
+- **Klar** (Standard): ruhig und schlicht. Grau, schwarz, ein grüner Punkt für „synchron“. Folgt dem hellen oder dunklen Modus vom Gerät.
 - **Kino**: dunkel, warmes Bernstein wie eine Kino-Leuchtreklame, hohe schmale Großbuchstaben, der Code sieht aus wie eine Kinokarte.
 - **Pop**: hell und laut. Lila Papier, schwarze Rahmen, harte Schatten, Tomatenrot und Gelb.
-- **Klar**: ruhig und schlicht. Grau, schwarz, ein grüner Punkt für „synchron“. Folgt dem hellen oder dunklen Modus vom Gerät.
 
-Standard ist **Kino**. Ändern in `src/ui/design.ts` (`'kino'` in `initial()`).
+### Klar in Bewegung
+
+![Klar-Animationen](docs/designs/klar-motion.webp)
+
+Alles kommt aus einer leichten Unschärfe scharf ins Bild:
+
+- Die Überschrift auf der Startseite wird Wort für Wort scharf.
+- Seitenwechsel blenden weich über (View Transitions).
+- Die Kopfzeile wird beim Scrollen zu Milchglas.
+- Knöpfe heben sich beim Drüberfahren und drücken sich beim Klicken ein.
+- Neue Leute, Chat-Nachrichten und Hinweise blenden weich ein. Reaktionen verschwimmen beim Wegfliegen.
+
+Wer am Gerät „Bewegung reduzieren“ eingestellt hat, sieht keine Animationen.
+Die Animationen stehen am Ende von `src/styles/app.css` („Klar in motion“).
 
 ## Auf Vercel veröffentlichen
 
@@ -59,13 +72,19 @@ Bis sie im Chrome Web Store ist:
 2. `chrome://extensions` öffnen, oben rechts **Entwicklermodus** einschalten.
 3. **Entpackte Erweiterung laden** und den Ordner `cueup-extension` wählen.
 
-Benutzen: Auf einer Seite mit Video auf das CueUp-Symbol klicken und **Party auf dieser Seite starten**.
-Rechts unten erscheint ein kleines Fenster mit Code, Chat und Reaktionen. Gäste öffnen den Link, gehen auf dieselbe Seite und klicken auf **Beitreten**.
+Benutzen: Auf einer Seite mit Video auf das CueUp-Symbol klicken. Rechts geht eine **Seitenleiste** auf, wie bei den Claude- oder ChatGPT-Erweiterungen.
+Dort Namen eintragen und **Party auf dieser Seite starten**. Die Seitenleiste zeigt Code, Leute, Chat und Reaktionen.
+Gäste öffnen den Link, gehen auf dieselbe Seite, klicken auf das CueUp-Symbol und dann auf **Beitreten**.
 Auf YouTube kann die Erweiterung das Video auch direkt in CueUp öffnen. Dann brauchen Gäste keine Erweiterung.
 
-![Erweiterung auf einer Video-Seite](docs/designs/extension.webp)
+![Seitenleiste neben einer Video-Seite](docs/designs/extension.webp)
 
-Die Erweiterung fragt nur nach `activeTab` und `scripting`. Sie liest Seiten also nur, wenn du auf das Symbol klickst.
+Berechtigungen:
+
+- `sidePanel`: die Seitenleiste.
+- `tabs`: sehen, auf welcher Seite du bist (zum Beispiel YouTube).
+- `activeTab`, `scripting`: das Video steuern, nachdem du auf das Symbol geklickt hast.
+- Zugriff auf eine Website fragt CueUp erst, wenn du dort eine Party startest oder beitrittst, und nur für diese Website. Damit findet CueUp das Video auch nach dem Neuladen oder bei der nächsten Folge wieder.
 
 ## Lokal entwickeln
 
@@ -89,7 +108,7 @@ src/player/html5.ts       normale Videodateien und HLS
 src/ui/                   Seiten und Bausteine der Web-App
 src/styles/app.css        alle Styles, die drei Designs sind nur andere Werte
 src/copy.ts               alle Texte (Deutsch und Englisch)
-extension/                Browser-Erweiterung (Popup, Fenster auf der Seite, Content-Script)
+extension/                Browser-Erweiterung (Seitenleiste, Hintergrund-Skript, Content-Script)
 ```
 
 ## Grenzen
@@ -98,3 +117,4 @@ extension/                Browser-Erweiterung (Popup, Fenster auf der Seite, Con
 - Seiten mit Kopierschutz (z. B. Netflix) mögen es teils nicht, wenn man von außen vorspult. Play und Pause gehen.
 - In manchen Netzen (Firma, Uni, einige Mobilfunknetze) klappt die direkte Verbindung nur mit TURN-Server.
 - Eine Party lebt, solange jemand drin ist. Danach startet sie mit demselben Link einfach neu.
+- Erweiterung: Die Party läuft, solange die Seitenleiste offen ist. Im Vollbild zeigt Chrome keine Seitenleiste, der Sync läuft aber weiter.

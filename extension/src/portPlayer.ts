@@ -1,6 +1,6 @@
-// A PlayerAdapter for a <video> on someone else's page, reached through the content script.
+// A PlayerAdapter for a <video> on a web page, reached through the content script.
 import { Emitter, type PlayerAdapter } from '../../src/player/types'
-import type { ToContent, ToOverlay, VideoState } from './bridge'
+import type { ToContent, ToPanel, VideoState } from './bridge'
 
 export class PortPlayer implements PlayerAdapter {
   private ev = new Emitter()
@@ -11,9 +11,8 @@ export class PortPlayer implements PlayerAdapter {
   ready = false
   onPresence?: (hasVideo: boolean) => void
 
-  constructor(private port: MessagePort) {
-    port.onmessage = (e: MessageEvent<ToOverlay>) => {
-      const m = e.data
+  constructor(private port: chrome.runtime.Port) {
+    port.onMessage.addListener((m: ToPanel) => {
       if (m.t === 'state') {
         this.st = m
         this.at = performance.now()
@@ -32,12 +31,20 @@ export class PortPlayer implements PlayerAdapter {
         this.waiting.get(m.id)?.(m.ok)
         this.waiting.delete(m.id)
       }
-    }
-    port.start()
+    })
+    port.onDisconnect.addListener(() => {
+      this.ready = false
+      for (const done of this.waiting.values()) done(true)
+      this.waiting.clear()
+    })
   }
 
   private send(m: ToContent) {
-    this.port.postMessage(m)
+    try {
+      this.port.postMessage(m)
+    } catch {
+      /* the page went away; the panel reconnects on the next load */
+    }
   }
   private cmd(c: 'play' | 'pause' | 'seek' | 'rate', v?: number): Promise<boolean> {
     const id = this.nextId++
@@ -85,12 +92,6 @@ export class PortPlayer implements PlayerAdapter {
   }
   on(cb: Parameters<PlayerAdapter['on']>[0]) {
     this.ev.on(cb)
-  }
-  minimize(min: boolean) {
-    this.send({ t: 'size', minimized: min })
-  }
-  close() {
-    this.send({ t: 'close' })
   }
   destroy() {}
 }

@@ -2,8 +2,8 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { resolve } from 'node:path'
 
-// Builds the extension pages (popup + in-page panel). The content script is built
-// separately with esbuild, because content scripts can't be ES modules.
+// Builds the side panel page. The content script and the background worker are built
+// separately with esbuild, because they can't load ES module chunks.
 export default defineConfig({
   root: import.meta.dirname,
   base: './',
@@ -19,8 +19,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 700,
     rollupOptions: {
       input: {
-        popup: resolve(import.meta.dirname, 'popup.html'),
-        overlay: resolve(import.meta.dirname, 'overlay.html'),
+        sidepanel: resolve(import.meta.dirname, 'sidepanel.html'),
       },
     },
   },

@@ -17,7 +17,7 @@ function initial(): Design {
     /* ignore */
   }
   const saved = load(KEYS.design)
-  return saved && (DESIGNS as readonly string[]).includes(saved) ? (saved as Design) : 'kino'
+  return saved && (DESIGNS as readonly string[]).includes(saved) ? (saved as Design) : 'klar'
 }
 
 let current: Design = initial()

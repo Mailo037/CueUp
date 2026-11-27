@@ -135,7 +135,9 @@ function Status({ party, snap }: { party: Party; snap: Snapshot }) {
   return (
     <div className={`status status-${snap.status}`}>
       <span className="status-dot" aria-hidden="true" />
-      <span className="status-label">{label}</span>
+      <span className="status-label swap" key={label}>
+        {label}
+      </span>
       {snap.state.media && snap.state.media.kind !== 'page' && (
         <span className="timecode" aria-label="Position">
           {timecode(party.expected())}
@@ -187,7 +189,9 @@ function ShareButtons({ code, media }: { code: string; media: Media | null }) {
     <>
       <button type="button" className="btn btn-secondary btn-sm" onClick={() => copy()}>
         {copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
-        <span className="hide-narrow">{copied ? t.copied : t.copyLink}</span>
+        <span className="hide-narrow swap" key={String(copied)}>
+          {copied ? t.copied : t.copyLink}
+        </span>
       </button>
       {canShare && (
         <button
@@ -219,7 +223,9 @@ function Invite({ code, media }: { code: string; media: Media | null }) {
         </label>
         <input id="invite-url" className="input input-sm" readOnly value={url} ref={input} onFocus={(e) => e.target.select()} />
         <button type="button" className="btn btn-primary btn-sm" onClick={() => copy(input.current)}>
-          {copied ? t.copied : t.copyLink}
+          <span className="swap" key={String(copied)}>
+            {copied ? t.copied : t.copyLink}
+          </span>
         </button>
       </div>
     </section>

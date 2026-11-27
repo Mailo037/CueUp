@@ -19,30 +19,34 @@ process.env.CUEUP_WEB_URL = web.replace(/\/$/, '')
 
 await vite({ configFile: join(ext, 'vite.config.ts'), logLevel: 'warn' })
 
-await esbuild({
-  entryPoints: [join(ext, 'src/content.ts')],
-  outfile: join(out, 'content.js'),
-  bundle: true,
-  format: 'iife',
-  target: 'es2022',
-  minify: true,
-  logLevel: 'warning',
-})
+for (const name of ['content', 'background']) {
+  await esbuild({
+    entryPoints: [join(ext, `src/${name}.ts`)],
+    outfile: join(out, `${name}.js`),
+    bundle: true,
+    format: 'iife',
+    target: 'es2022',
+    minify: true,
+    logLevel: 'warning',
+  })
+}
 
+const icons = { 16: 'icons/icon-16.png', 32: 'icons/icon-32.png', 48: 'icons/icon-48.png', 128: 'icons/icon-128.png' }
 const manifest = {
   manifest_version: 3,
   name: 'CueUp',
   version: pkg.version,
-  description: 'Videos zusammen schauen. Starte eine Watch-Party auf der Seite, auf der du gerade bist.',
+  description: 'Videos zusammen schauen. Öffnet sich als Seitenleiste neben jedem Video.',
   homepage_url: process.env.CUEUP_WEB_URL,
-  action: {
-    default_popup: 'popup.html',
-    default_title: 'CueUp',
-    default_icon: { 16: 'icons/icon-16.png', 32: 'icons/icon-32.png', 48: 'icons/icon-48.png', 128: 'icons/icon-128.png' },
-  },
-  icons: { 16: 'icons/icon-16.png', 32: 'icons/icon-32.png', 48: 'icons/icon-48.png', 128: 'icons/icon-128.png' },
-  permissions: ['activeTab', 'scripting'],
-  web_accessible_resources: [{ resources: ['overlay.html', 'assets/*'], matches: ['<all_urls>'] }],
+  minimum_chrome_version: '116',
+  action: { default_title: 'CueUp öffnen', default_icon: icons },
+  icons,
+  side_panel: { default_path: 'sidepanel.html' },
+  background: { service_worker: 'background.js' },
+  // tabs: see which site you're on. scripting + activeTab: reach the video after you click.
+  // Site access is asked for per site, only when you start or join a party there.
+  permissions: ['sidePanel', 'tabs', 'activeTab', 'scripting'],
+  optional_host_permissions: ['https://*/*', 'http://*/*'],
 }
 writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2))
 

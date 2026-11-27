@@ -18,6 +18,11 @@ document.documentElement.lang = t.lang
 applyDesign()
 listenForInstall()
 
+// Lets the header turn into frosted glass once the page scrolls.
+const onScroll = () => document.documentElement.toggleAttribute('data-scrolled', scrollY > 4)
+addEventListener('scroll', onScroll, { passive: true })
+onScroll()
+
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))
 }

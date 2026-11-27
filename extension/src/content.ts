@@ -1,53 +1,35 @@
-// Content script. Injected only when you click the CueUp icon on a page (activeTab).
-// It finds the page's main <video>, shows the CueUp panel, and passes play/pause/seek
-// between the video and the panel. The party itself runs inside the panel.
-import { encodeParams, type OverlayParams, type ToContent, type ToOverlay } from './bridge'
+// Content script. Injected when you start or join a party from the CueUp side panel.
+// It finds the page's main <video> and passes play/pause/seek between the video and
+// the side panel. It adds nothing to the page itself.
+import { PORT_NAME, type ToContent, type ToPanel } from './bridge'
 
-type Api = { start: (p: OverlayParams) => void }
-type W = Window & { __cueup?: OverlayParams; __cueupApi?: Api }
+type W = Window & { __cueupLoaded?: boolean }
 const w = window as W
 let stopCurrent: (() => void) | null = null
 
-if (w.__cueupApi) {
-  if (w.__cueup) w.__cueupApi.start(w.__cueup)
-} else {
-  w.__cueupApi = { start }
-  if (w.__cueup) start(w.__cueup)
+if (!w.__cueupLoaded) {
+  w.__cueupLoaded = true
+  chrome.runtime.onConnect.addListener((port) => {
+    if (port.name === PORT_NAME) serve(port)
+  })
 }
 
-function start(params: OverlayParams) {
+function serve(port: chrome.runtime.Port) {
+  // One side panel at a time: a new connection replaces the old one.
   stopCurrent?.()
-  document.getElementById('cueup-host')?.remove()
-
-  // ---- the panel ----
-  const host = document.createElement('div')
-  host.id = 'cueup-host'
-  const shadow = host.attachShadow({ mode: 'closed' })
-  const style = document.createElement('style')
-  style.textContent = `
-    :host { all: initial; position: fixed; right: 16px; bottom: 16px; z-index: 2147483647; }
-    iframe { display: block; width: 340px; height: min(520px, calc(100vh - 32px)); border: 0; border-radius: 16px;
-      box-shadow: 0 18px 60px rgba(0,0,0,.45); background: transparent; color-scheme: normal; }
-    iframe.min { height: 60px; }
-    @media (max-width: 420px) { iframe { width: calc(100vw - 32px); } }`
-  const frame = document.createElement('iframe')
-  frame.allow = 'clipboard-write; autoplay'
-  frame.title = 'CueUp'
-  frame.src = chrome.runtime.getURL('overlay.html') + '#' + encodeParams(params)
-  shadow.append(style, frame)
-  document.documentElement.appendChild(host)
-
-  const channel = new MessageChannel()
-  const port = channel.port1
-  frame.addEventListener('load', () => {
-    frame.contentWindow?.postMessage({ type: 'cueup:port' }, new URL(frame.src).origin, [channel.port2])
-  }, { once: true })
-  const post = (m: ToOverlay) => port.postMessage(m)
-
-  // ---- the video ----
   let video: HTMLVideoElement | null = null
   let detach = () => {}
   let buffering = false
+  let open = true
+
+  const post = (m: ToPanel) => {
+    if (!open) return
+    try {
+      port.postMessage(m)
+    } catch {
+      stop()
+    }
+  }
 
   const pick = (): HTMLVideoElement | null => {
     let best: HTMLVideoElement | null = null
@@ -63,7 +45,7 @@ function start(params: OverlayParams) {
     return best
   }
 
-  const state = (): ToOverlay => ({
+  const state = (): ToPanel => ({
     t: 'state',
     ready: !!video && video.readyState >= 1,
     time: video?.currentTime ?? 0,
@@ -114,11 +96,8 @@ function start(params: OverlayParams) {
   const follower = setInterval(follow, 1500)
   const ticker = setInterval(() => post(state()), 500)
 
-  port.onmessage = async (e: MessageEvent<ToContent>) => {
-    const m = e.data
-    if (m.t === 'size') frame.classList.toggle('min', m.minimized)
-    if (m.t === 'close') stop()
-    if (m.t !== 'cmd') return
+  port.onMessage.addListener(async (m: ToContent) => {
+    if (m?.t !== 'cmd') return
     let ok = true
     const v = video
     if (v) {
@@ -134,25 +113,21 @@ function start(params: OverlayParams) {
     } else ok = false
     post({ t: 'res', id: m.id, ok })
     post(state())
-  }
-  port.start()
+  })
+  port.onDisconnect.addListener(() => stop())
 
-  // In fullscreen only the fullscreen element is visible, so the panel moves into it.
-  const onFullscreen = () => {
-    const fs = document.fullscreenElement
-    const target = fs && fs.tagName !== 'VIDEO' ? fs : document.documentElement
-    if (host.parentElement !== target) target.appendChild(host)
-  }
-  document.addEventListener('fullscreenchange', onFullscreen)
-
-  stopCurrent = stop
   function stop() {
-    stopCurrent = null
+    if (!open) return
+    open = false
     clearInterval(follower)
     clearInterval(ticker)
     detach()
-    document.removeEventListener('fullscreenchange', onFullscreen)
-    port.close()
-    host.remove()
+    try {
+      port.disconnect()
+    } catch {
+      /* already closed */
+    }
+    if (stopCurrent === stop) stopCurrent = null
   }
+  stopCurrent = stop
 }

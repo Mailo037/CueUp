@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
 import { t } from '../copy'
 import { codeFromText } from '../lib/code'
+import { timecode } from '../lib/time'
 import { newRoomPath } from '../lib/links'
 import { parseMedia } from '../lib/media'
 import { DesignPicker } from './DesignPicker'
@@ -45,7 +46,15 @@ export function Home() {
         <section className="hero">
           <div className="hero-copy">
             <h1 className="display hero-title">
-              <span>{t.homeTitle}</span>
+              <span className="hl">
+                {t.homeTitle.split(' ').map((w, i) => (
+                  <span key={i}>
+                    <span className="w" style={{ '--i': i } as CSSProperties}>
+                      {w}
+                    </span>{' '}
+                  </span>
+                ))}
+              </span>
             </h1>
             <p className="lead">{t.homeLead}</p>
 
@@ -169,15 +178,23 @@ export function Home() {
   )
 }
 
-/** The idea in one picture: one timeline, everyone on the same spot. */
+/** The idea in one picture: one timeline, everyone on the same spot, moving together. */
 function Preview() {
   const people = [
     { n: 'L', c: '#F2A93B' },
     { n: 'T', c: '#3E9BF0' },
     { n: 'M', c: '#30A46C' },
   ]
+  const start = 12 * 60 + 4
+  const [sec, setSec] = useState(start)
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const id = setInterval(() => setSec((s) => (s - start >= 59 ? start : s + 1)), 1000)
+    return () => clearInterval(id)
+  }, [start])
+  const progress = 38 + ((sec - start) / 60) * 8
   return (
-    <figure className="preview" aria-hidden="true">
+    <figure className="preview" aria-hidden="true" style={{ '--p': progress + '%' } as CSSProperties}>
       <div className="preview-screen">
         <div className="preview-scene">
           <span className="preview-sun" />
@@ -199,7 +216,7 @@ function Preview() {
       </div>
       <figcaption className="preview-caption">
         <span className="dot-live" />
-        {t.previewAll('12:04')}
+        <span className="tabular">{t.previewAll(timecode(sec))}</span>
       </figcaption>
     </figure>
   )
