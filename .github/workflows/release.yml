@@ -1,10 +1,12 @@
-# A tag like v1.2.0 creates a GitHub release with the Android app and the browser extension.
-# Notes come from the matching "## v1.2.0" section in CHANGELOG.md.
+# When main gets a new version number in package.json, GitHub creates the release vX.Y.Z
+# with the Android app and the browser extension. Notes come from "## vX.Y.Z" in CHANGELOG.md.
+# Pushing the same version again does nothing. It can also be started by hand (Actions tab).
 name: Release
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -12,29 +14,53 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Is this version new?
+        id: v
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "Release $tag exists already, nothing to do."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.v.outputs.new == 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
 
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
+      - if: steps.v.outputs.new == 'true'
+        run: npm ci
+
+      - if: steps.v.outputs.new == 'true'
+        run: npm test
+
+      - if: steps.v.outputs.new == 'true'
+        run: npm run build
         env:
           CUEUP_WEB_URL: https://cueup-app.vercel.app
 
-      - name: Collect files
+      - if: steps.v.outputs.new == 'true'
+        name: Collect files and notes
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
         run: |
           mkdir out
-          cp dist/cueup-extension.zip "out/CueUp-Erweiterung-${GITHUB_REF_NAME}.zip"
-          cp public/cueup.apk "out/CueUp-${GITHUB_REF_NAME}.apk"
-          awk -v tag="$GITHUB_REF_NAME" '/^## /{p = ($2 == tag); next} p' CHANGELOG.md > notes.md
-          test -s notes.md || echo "CueUp ${GITHUB_REF_NAME}" > notes.md
+          cp dist/cueup-extension.zip "out/CueUp-Erweiterung-$TAG.zip"
+          cp public/cueup.apk "out/CueUp-$TAG.apk"
+          awk -v tag="$TAG" '/^## /{p = ($2 == tag); next} p' CHANGELOG.md > notes.md
+          test -s notes.md || echo "CueUp $TAG" > notes.md
 
-      - name: Create release
-        run: gh release create "$GITHUB_REF_NAME" out/* --title "CueUp ${GITHUB_REF_NAME}" --notes-file notes.md --latest
+      - if: steps.v.outputs.new == 'true'
+        name: Create release
         env:
-          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
+        run: gh release create "$TAG" out/* --target "$GITHUB_SHA" --title "CueUp $TAG" --notes-file notes.md --latest

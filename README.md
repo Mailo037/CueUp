@@ -123,9 +123,9 @@ Dafür braucht man das Android SDK (`ANDROID_HOME` oder `android/local.propertie
 
 1. Version in `package.json` erhöhen (die Erweiterung übernimmt sie), bei App-Änderungen auch `versionCode` und `versionName` in `android/app/build.gradle.kts`.
 2. In `CHANGELOG.md` einen Abschnitt `## vX.Y.Z` schreiben.
-3. Committen, dann den Tag pushen: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+3. Auf `main` pushen.
 
-GitHub baut dann die Erweiterung und legt ein Release mit APK und ZIP an (`.github/workflows/release.yml`).
+GitHub sieht die neue Versionsnummer, baut die Erweiterung und legt das Release `vX.Y.Z` mit APK und ZIP an (`.github/workflows/release.yml`). Gibt es die Version schon, passiert nichts.
 
 ## Lokal entwickeln
 
