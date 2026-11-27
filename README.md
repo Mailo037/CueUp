@@ -2,12 +2,14 @@
 
 Videos zusammen schauen, im selben Moment. Einer drückt Pause, bei allen ist Pause.
 
+Live: **https://cueup-app.vercel.app**
+
 CueUp gibt es in drei Formen:
 
 | | Was | Wofür |
 |---|---|---|
 | **Webseite** | läuft auf Vercel | YouTube-Links und direkte Video-Links (.mp4, .webm, .m3u8) |
-| **Handy-App** | dieselbe Seite, als App installiert (PWA) | Videos aus der YouTube-App direkt an CueUp teilen |
+| **Android-App** | APK zum Laden auf der Startseite, oder die Seite als App installiert (PWA) | Videos aus der YouTube-App direkt an CueUp teilen |
 | **Browser-Erweiterung** | Chrome, Edge, Brave, Opera (ab Chrome 116) | jede Seite mit eigenem Video-Player, als Seitenleiste |
 
 ## So funktioniert's
@@ -54,6 +56,8 @@ Die Animationen stehen am Ende von `src/styles/app.css` („Klar in motion“).
 2. Nichts weiter einstellen: `vercel.json` setzt Build-Befehl und Ausgabe-Ordner.
 3. Deploy. Fertig.
 
+Jeder Push auf den Produktions-Branch wird automatisch veröffentlicht.
+
 Beim Build wird auch die Erweiterung gebaut und als `/cueup-extension.zip` auf die Seite gelegt.
 Die Erweiterung zeigt automatisch auf die Produktions-Adresse von Vercel (`VERCEL_PROJECT_PRODUCTION_URL`).
 
@@ -96,6 +100,25 @@ Berechtigungen:
 - `storage`: merkt sich, wo du das Mini-Fenster hingeschoben hast.
 - Zugriff auf eine Website fragt CueUp erst, wenn du dort eine Party startest oder beitrittst, und nur für diese Website. Damit findet CueUp das Video auch nach dem Neuladen oder bei der nächsten Folge wieder.
 
+## Android-App
+
+Die App liegt in `android/`. Sie zeigt die Webseite in einem WebView und kann zusätzlich:
+
+- **Teilen:** In YouTube oder im Browser auf „Teilen“ → „Mit CueUp schauen“. Die App startet sofort eine Party.
+- **Party-Links** (`https://cueup-app.vercel.app/r/…`) öffnen direkt die App (`public/.well-known/assetlinks.json`).
+- **Teilen und Kopieren** im Raum nutzen das Android-Menü und die Zwischenablage.
+- Vollbild-Video, Zurück-Taste, und die Seite lädt nicht neu, wenn man das Handy dreht.
+
+Die Webseite selbst kommt immer frisch von Vercel. Die APK muss man nur neu bauen, wenn sich etwas in `android/` ändert.
+
+```bash
+cd android
+./gradlew assembleRelease
+cp app/build/outputs/apk/release/app-release.apk ../public/cueup.apk
+```
+
+Dafür braucht man das Android SDK (`ANDROID_HOME` oder `android/local.properties`). Zum Signieren liest der Build `android/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Die Datei und den Schlüssel gut aufheben und nicht ins Repo legen: Updates lassen sich nur mit demselben Schlüssel über die alte App installieren, und `assetlinks.json` enthält seinen Fingerabdruck. Ohne die Datei wird mit dem Debug-Schlüssel signiert.
+
 ## Lokal entwickeln
 
 ```bash
@@ -123,6 +146,7 @@ extension/src/sidepanel.tsx  Seitenleiste
 extension/src/mini.tsx       Mini-Fenster auf der Seite
 extension/src/content.ts     steuert das Video auf der Seite
 extension/src/background.ts  öffnet die Seitenleiste, hängt CueUp nach dem Neuladen wieder an
+android/                     Android-App (WebView, Teilen, Party-Links)
 design.md                    Design-Regeln
 ```
 
