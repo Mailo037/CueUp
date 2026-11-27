@@ -1,0 +1,63 @@
+// Builds the browser extension into extension/dist and zips it into the website,
+// so people can download it from the start page (/cueup-extension.zip).
+import { build as vite } from 'vite'
+import { build as esbuild } from 'esbuild'
+import { zipSync } from 'fflate'
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { join, relative, resolve } from 'node:path'
+
+const root = resolve(import.meta.dirname, '..')
+const ext = join(root, 'extension')
+const out = join(ext, 'dist')
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+
+// Where the web app lives. On Vercel this is filled in automatically.
+const web =
+  process.env.CUEUP_WEB_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'http://localhost:5173')
+process.env.CUEUP_WEB_URL = web.replace(/\/$/, '')
+
+await vite({ configFile: join(ext, 'vite.config.ts'), logLevel: 'warn' })
+
+await esbuild({
+  entryPoints: [join(ext, 'src/content.ts')],
+  outfile: join(out, 'content.js'),
+  bundle: true,
+  format: 'iife',
+  target: 'es2022',
+  minify: true,
+  logLevel: 'warning',
+})
+
+const manifest = {
+  manifest_version: 3,
+  name: 'CueUp',
+  version: pkg.version,
+  description: 'Videos zusammen schauen. Starte eine Watch-Party auf der Seite, auf der du gerade bist.',
+  homepage_url: process.env.CUEUP_WEB_URL,
+  action: {
+    default_popup: 'popup.html',
+    default_title: 'CueUp',
+    default_icon: { 16: 'icons/icon-16.png', 32: 'icons/icon-32.png', 48: 'icons/icon-48.png', 128: 'icons/icon-128.png' },
+  },
+  icons: { 16: 'icons/icon-16.png', 32: 'icons/icon-32.png', 48: 'icons/icon-48.png', 128: 'icons/icon-128.png' },
+  permissions: ['activeTab', 'scripting'],
+  web_accessible_resources: [{ resources: ['overlay.html', 'assets/*'], matches: ['<all_urls>'] }],
+}
+writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2))
+
+// Zip it.
+const files = {}
+const walk = (dir) => {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name)
+    if (statSync(p).isDirectory()) walk(p)
+    else files['cueup-extension/' + relative(out, p).split('\\').join('/')] = readFileSync(p)
+  }
+}
+walk(out)
+const zip = zipSync(files, { level: 9 })
+writeFileSync(join(root, 'public/cueup-extension.zip'), zip)
+if (existsSync(join(root, 'dist'))) writeFileSync(join(root, 'dist/cueup-extension.zip'), zip)
+mkdirSync(out, { recursive: true })
+console.log(`extension built for ${process.env.CUEUP_WEB_URL} (${(zip.length / 1024).toFixed(0)} KB zip)`)

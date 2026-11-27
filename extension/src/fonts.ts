@@ -1,0 +1,8 @@
+import '@fontsource-variable/big-shoulders-display'
+import '@fontsource-variable/manrope'
+import '@fontsource-variable/bricolage-grotesque'
+import '@fontsource-variable/dm-sans'
+import '@fontsource/space-mono/400.css'
+import '@fontsource/space-mono/700.css'
+import '@fontsource-variable/geist'
+import '@fontsource-variable/geist-mono'

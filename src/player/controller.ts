@@ -1,0 +1,170 @@
+// Connects one player to the party, in both directions:
+// - things the viewer does in the player become party actions
+// - the party state is applied to the player, and drift is corrected
+//
+// Echo protection: when we apply a remote "pause", the player fires its own pause event.
+// Events that match the party state are ignored. Events that contradict it right after we
+// sent the player a command are side effects (buffering, autoplay rules), not the viewer.
+import type { Party } from '../sync/party'
+import type { PlayerAdapter } from './types'
+
+export interface ControllerOptions {
+  /** Max drift before we jump, in seconds. YouTube seeks are slow, so it gets more room. */
+  tolerance?: number
+  onBlocked?: (blocked: boolean) => void
+  onError?: (code: string) => void
+  now?: () => number
+}
+
+const SEEK_NOTICE = 1.0
+const GRACE_MS = 1500
+const CORRECT_COOLDOWN_MS = 3000
+
+export class SyncController {
+  private timer: ReturnType<typeof setInterval>
+  private unsub: () => void
+  private lastCorrection = -Infinity
+  private cmdAt = -Infinity
+  private appliedRev = -1
+  private blocked = false
+  private starting = false
+  private busy = false
+  private tolerance: number
+  private now: () => number
+
+  constructor(
+    private party: Party,
+    private player: PlayerAdapter,
+    private opts: ControllerOptions = {},
+  ) {
+    this.tolerance = opts.tolerance ?? 0.6
+    this.now = opts.now ?? (() => performance.now())
+    player.on((e) => {
+      const s = party.state
+      const fresh = this.now() - this.cmdAt < GRACE_MS
+      switch (e.type) {
+        case 'ready':
+          this.appliedRev = -1
+          this.reconcile()
+          return
+        case 'play':
+          this.setBlocked(false)
+          if (!s.playing && !fresh) party.play(player.getTime())
+          else this.reconcile()
+          return
+        case 'pause':
+          if (s.playing && !fresh && !this.nearEnd(player.getTime())) party.pause(player.getTime())
+          return
+        case 'seek':
+          if (Math.abs(e.time - party.expected()) > SEEK_NOTICE) party.seek(e.time)
+          return
+        case 'rate':
+          if (Math.abs(e.rate - s.rate) > 0.01 && !fresh) party.setRate(e.rate)
+          return
+        case 'ended':
+          party.ended(player.getDuration() || player.getTime())
+          return
+        case 'error':
+          opts.onError?.(e.code)
+          return
+      }
+    })
+    this.unsub = party.subscribe(() => this.reconcile())
+    this.timer = setInterval(() => this.reconcile(), 1000)
+  }
+
+  private nearEnd(t: number) {
+    const d = this.player.getDuration()
+    return d > 0 && t >= d - 0.4
+  }
+
+  private setBlocked(b: boolean) {
+    if (b === this.blocked) return
+    this.blocked = b
+    this.opts.onBlocked?.(b)
+  }
+
+  private mark() {
+    this.cmdAt = this.now()
+  }
+
+  /** Call from a click handler so the browser allows playback. */
+  async unblock() {
+    this.mark()
+    this.player.seek(this.party.expected())
+    const ok = await this.player.play()
+    this.setBlocked(!ok)
+  }
+
+  reconcile() {
+    if (this.busy) return
+    this.busy = true
+    try {
+      this.apply()
+    } finally {
+      this.busy = false
+    }
+  }
+
+  private apply() {
+    const p = this.player
+    if (!p.ready || !this.party.state.media) return
+    // A seek the viewer just made updates the party first, then we compare against that.
+    p.sync?.()
+    const s = this.party.state
+    const changed = s.rev !== this.appliedRev
+    this.appliedRev = s.rev
+    const want = this.party.expected()
+    const t = p.getTime()
+
+    if (Math.abs(p.getRate() - s.rate) > 0.01) {
+      this.mark()
+      p.setRate(s.rate)
+    }
+
+    if (s.playing && !this.nearEnd(want)) {
+      if (!p.isPlaying()) {
+        if (this.blocked || this.starting) return
+        this.mark()
+        if (Math.abs(t - want) > 0.3) p.seek(want)
+        this.starting = true
+        p.play().then((ok) => {
+          this.starting = false
+          this.setBlocked(!ok)
+        })
+        return
+      }
+      const now = this.now()
+      const drift = Math.abs(t - want)
+      if (changed && drift > 0.3) {
+        this.mark()
+        p.seek(want)
+      } else if (!p.isBuffering() && drift > this.tolerance && now - this.lastCorrection > CORRECT_COOLDOWN_MS) {
+        this.lastCorrection = now
+        this.mark()
+        p.seek(want)
+      }
+      return
+    }
+
+    this.setBlocked(false)
+    // A player that is buffering on its own may be the viewer pressing play. Leave it,
+    // unless the party just told us to pause.
+    if (p.isPlaying() && (changed || !p.isBuffering())) {
+      this.mark()
+      p.pause()
+    }
+    const d = p.getDuration()
+    const target = d > 0 ? Math.min(s.position, d) : s.position
+    // Don't fight a seek that is still in progress; its "seeked" event will tell us where it landed.
+    if (Math.abs(t - target) > 0.25 && (changed || (!p.isPlaying() && !p.isBuffering()))) {
+      this.mark()
+      p.seek(target)
+    }
+  }
+
+  destroy() {
+    clearInterval(this.timer)
+    this.unsub()
+  }
+}

@@ -1,0 +1,165 @@
+/* Popup and in-page panel. Same tokens as the web app, smaller frame. */
+
+/* ---- Popup ---- */
+html.in-popup body {
+  min-height: 0;
+}
+.popup {
+  width: 340px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.popup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.popup-head .logo-word {
+  font-size: 1.2rem;
+}
+.popup-field,
+.popup-join {
+  display: flex;
+  flex-direction: column;
+}
+.popup-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.popup-actions .note {
+  margin: 0 0 6px;
+}
+.popup-msg {
+  color: var(--muted);
+}
+.popup-join .field-row {
+  flex-direction: row;
+}
+.popup-link {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.popup .picker-current {
+  display: inline;
+}
+
+/* ---- In-page panel ---- */
+html.in-overlay,
+html.in-overlay body {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: transparent;
+}
+.ov {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-art), var(--bg);
+  color: var(--fg);
+  border: var(--bw) solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.ov-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 12px;
+  border-bottom: var(--bw) solid var(--line);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+.ov-min .ov-head {
+  border-bottom: 0;
+  height: 100%;
+}
+.ov-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ov-actions .btn {
+  padding: 0.5em 0.65em;
+  font-size: 0.8rem;
+}
+.ov-head .ticket {
+  flex-shrink: 0;
+}
+.ticket-sm .ticket-code {
+  border-left: 0;
+  padding: 6px 9px;
+  font-size: 0.8rem;
+}
+[data-design='kino'] .ticket-sm .ticket-code {
+  padding: 6px 12px;
+}
+[data-design='pop'] .ticket-sm {
+  transform: none;
+  box-shadow: 2px 2px 0 var(--line);
+}
+.ov-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
+.ov-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.ov-faces {
+  display: flex;
+}
+.avatar-sm {
+  width: 24px;
+  height: 24px;
+  font-size: 0.7rem;
+  margin-left: -6px;
+  border: 2px solid var(--bg);
+}
+.avatar-sm:first-child {
+  margin-left: 0;
+}
+.ov-label {
+  flex: 1;
+}
+.ov-note {
+  font-size: 0.85rem;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: var(--bw) solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+.ov-blocked {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  color: var(--fg);
+}
+.ov .chat {
+  min-height: 0;
+  padding: 10px;
+}
+.ov .chat .side-title {
+  display: none;
+}
+.ov .reaction-bar {
+  justify-content: space-between;
+}
+.ov .reaction-btn {
+  width: 34px;
+  height: 34px;
+  font-size: 1.05rem;
+}

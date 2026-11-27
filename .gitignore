@@ -1,0 +1,9 @@
+node_modules
+dist
+extension/dist
+public/cueup-extension.zip
+.vercel
+*.local
+.DS_Store
+test-results
+public/dev-*

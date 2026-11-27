@@ -1,0 +1,206 @@
+import { useState, type FormEvent } from 'react'
+import { t } from '../copy'
+import { codeFromText } from '../lib/code'
+import { newRoomPath } from '../lib/links'
+import { parseMedia } from '../lib/media'
+import { DesignPicker } from './DesignPicker'
+import { IconPhone, IconPuzzle } from './Icons'
+import { Logo } from './Logo'
+import { navigate } from './router'
+import { promptInstall, useInstallable } from './install'
+
+export function Home() {
+  const [link, setLink] = useState('')
+  const [linkError, setLinkError] = useState(false)
+  const [code, setCode] = useState('')
+  const [codeError, setCodeError] = useState(false)
+  const installable = useInstallable()
+
+  const parsed = link.trim() ? parseMedia(link) : null
+  const pageHost = parsed?.media.kind === 'page' ? parsed.media.host : null
+
+  const start = (e: FormEvent) => {
+    e.preventDefault()
+    if (!parsed) return setLinkError(true)
+    navigate(newRoomPath(parsed))
+  }
+
+  const join = (e: FormEvent) => {
+    e.preventDefault()
+    const c = codeFromText(code)
+    if (!c) return setCodeError(true)
+    navigate(`/r/${c}`)
+  }
+
+  return (
+    <div className="page home">
+      <header className="topbar">
+        <Logo />
+        <div className="topbar-end">
+          <DesignPicker />
+        </div>
+      </header>
+
+      <main>
+        <section className="hero">
+          <div className="hero-copy">
+            <h1 className="display hero-title">
+              <span>{t.homeTitle}</span>
+            </h1>
+            <p className="lead">{t.homeLead}</p>
+
+            <form className="start card" onSubmit={start} noValidate>
+              <label htmlFor="link" className="label">
+                {t.linkLabel}
+              </label>
+              <div className="field-row">
+                <input
+                  id="link"
+                  className="input"
+                  type="url"
+                  inputMode="url"
+                  autoComplete="off"
+                  placeholder={t.linkPlaceholder}
+                  value={link}
+                  aria-invalid={linkError}
+                  aria-describedby="link-note"
+                  onChange={(e) => {
+                    setLink(e.target.value)
+                    setLinkError(false)
+                  }}
+                />
+                <button className="btn btn-primary" type="submit">
+                  {t.start}
+                </button>
+              </div>
+              <p id="link-note" className={linkError ? 'note note-error' : 'note'} aria-live="polite">
+                {linkError ? t.badLink : pageHost ? t.pageLinkNote(pageHost) : ''}
+              </p>
+            </form>
+
+            <form className="join" onSubmit={join} noValidate>
+              <span className="join-or">{t.or}</span>
+              <label htmlFor="code" className="sr-only">
+                {t.codeLabel}
+              </label>
+              <input
+                id="code"
+                className="input input-code"
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                maxLength={64}
+                placeholder={t.codePlaceholder}
+                value={code}
+                aria-invalid={codeError}
+                aria-describedby="code-note"
+                onChange={(e) => {
+                  setCode(e.target.value)
+                  setCodeError(false)
+                }}
+              />
+              <button className="btn btn-secondary" type="submit">
+                {t.join}
+              </button>
+              <p id="code-note" className="note note-error join-note" aria-live="polite">
+                {codeError ? t.badCode : ''}
+              </p>
+            </form>
+          </div>
+
+          <Preview />
+        </section>
+
+        <section className="steps" aria-labelledby="steps-title">
+          <h2 id="steps-title" className="section-title">
+            {t.stepsTitle}
+          </h2>
+          <ol className="steps-list">
+            {t.steps.map(([title, body], i) => (
+              <li key={title} className="step">
+                <span className="step-num" aria-hidden="true">
+                  {i + 1}
+                </span>
+                <h3 className="step-title">{title}</h3>
+                <p className="step-body">{body}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section className="extras">
+          <article className="extra card">
+            <span className="extra-icon" aria-hidden="true">
+              <IconPuzzle size={22} />
+            </span>
+            <h2 className="extra-title">{t.extTitle}</h2>
+            <p>{t.extBody}</p>
+            <a className="btn btn-secondary" href="/cueup-extension.zip" download>
+              {t.extDownload}
+            </a>
+            <details className="how">
+              <summary>{t.extHow}</summary>
+              <ol>
+                {t.extSteps.map((s) => (
+                  <li key={s}>{s}</li>
+                ))}
+              </ol>
+            </details>
+          </article>
+          <article className="extra card">
+            <span className="extra-icon" aria-hidden="true">
+              <IconPhone size={22} />
+            </span>
+            <h2 className="extra-title">{t.appTitle}</h2>
+            <p>{t.appBody}</p>
+            {installable && (
+              <button className="btn btn-secondary" type="button" onClick={promptInstall}>
+                {t.appInstall}
+              </button>
+            )}
+          </article>
+        </section>
+      </main>
+
+      <footer className="footer">
+        <p>{t.footer}</p>
+      </footer>
+    </div>
+  )
+}
+
+/** The idea in one picture: one timeline, everyone on the same spot. */
+function Preview() {
+  const people = [
+    { n: 'L', c: '#F2A93B' },
+    { n: 'T', c: '#3E9BF0' },
+    { n: 'M', c: '#30A46C' },
+  ]
+  return (
+    <figure className="preview" aria-hidden="true">
+      <div className="preview-screen">
+        <div className="preview-scene">
+          <span className="preview-sun" />
+          <span className="preview-hill preview-hill-1" />
+          <span className="preview-hill preview-hill-2" />
+        </div>
+        <div className="preview-bar">
+          <span className="preview-fill" />
+          <span className="preview-head">
+            <span className="preview-faces">
+              {people.map((p) => (
+                <span key={p.n} className="face" style={{ background: p.c }}>
+                  {p.n}
+                </span>
+              ))}
+            </span>
+          </span>
+        </div>
+      </div>
+      <figcaption className="preview-caption">
+        <span className="dot-live" />
+        {t.previewAll('12:04')}
+      </figcaption>
+    </figure>
+  )
+}

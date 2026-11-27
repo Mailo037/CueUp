@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="de" data-design="kino">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>CueUp</title>
+    <meta name="description" content="Videos zusammen schauen. Link einfügen, Party-Link teilen, alle sehen dasselbe im selben Moment." />
+    <meta name="theme-color" content="#110A0D" />
+    <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta property="og:title" content="CueUp" />
+    <meta property="og:description" content="Videos zusammen schauen, im selben Moment." />
+    <meta property="og:image" content="/icons/og.png" />
+    <script>
+      // Set the saved design before first paint, so the page doesn't flash.
+      try {
+        var d = new URLSearchParams(location.search).get('design') || localStorage.getItem('cueup.design')
+        if (d === 'kino' || d === 'pop' || d === 'klar') document.documentElement.dataset.design = d
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

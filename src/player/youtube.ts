@@ -1,0 +1,176 @@
+// Adapter for the YouTube IFrame player.
+// YouTube has no "seeked" event, so we watch the clock and treat jumps as seeks.
+import { Emitter, type PlayerAdapter, type PlayerError } from './types'
+
+/* Minimal typings for the parts of the YouTube API we use. */
+interface YTPlayer {
+  playVideo(): void
+  pauseVideo(): void
+  seekTo(s: number, allowSeekAhead: boolean): void
+  getCurrentTime(): number
+  getDuration(): number
+  getPlayerState(): number
+  getPlaybackRate(): number
+  setPlaybackRate(r: number): void
+  destroy(): void
+}
+interface YTNamespace {
+  Player: new (el: HTMLElement, opts: Record<string, unknown>) => YTPlayer
+}
+declare global {
+  interface Window {
+    YT?: YTNamespace
+    onYouTubeIframeAPIReady?: () => void
+  }
+}
+
+const S = { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 }
+
+let apiPromise: Promise<YTNamespace> | null = null
+function loadApi(): Promise<YTNamespace> {
+  if (window.YT?.Player) return Promise.resolve(window.YT)
+  apiPromise ??= new Promise((resolve, reject) => {
+    const prev = window.onYouTubeIframeAPIReady
+    window.onYouTubeIframeAPIReady = () => {
+      prev?.()
+      resolve(window.YT!)
+    }
+    const s = document.createElement('script')
+    s.src = 'https://www.youtube.com/iframe_api'
+    s.async = true
+    s.onerror = () => {
+      apiPromise = null
+      reject(new Error('YouTube API failed to load'))
+    }
+    document.head.appendChild(s)
+  })
+  return apiPromise
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+export class YouTubeAdapter implements PlayerAdapter {
+  private ev = new Emitter()
+  private p: YTPlayer | null = null
+  private poll: ReturnType<typeof setInterval> | null = null
+  private pauseTimer: ReturnType<typeof setTimeout> | null = null
+  private lastT = 0
+  private lastWall = 0
+  private state = S.UNSTARTED
+  private dead = false
+  ready = false
+
+  constructor(host: HTMLElement, videoId: string, start = 0) {
+    const el = document.createElement('div')
+    host.appendChild(el)
+    loadApi()
+      .then((YT) => {
+        if (this.dead) return
+        this.p = new YT.Player(el, {
+          videoId,
+          width: '100%',
+          height: '100%',
+          host: 'https://www.youtube-nocookie.com',
+          playerVars: { playsinline: 1, rel: 0, modestbranding: 1, start: Math.floor(start) },
+          events: {
+            onReady: () => {
+              this.ready = true
+              this.lastT = this.getTime()
+              this.lastWall = performance.now()
+              this.poll = setInterval(() => this.watchClock(), 250)
+              this.ev.emit({ type: 'ready' })
+            },
+            onStateChange: (e: { data: number }) => this.onState(e.data),
+            onPlaybackRateChange: (e: { data: number }) => this.ev.emit({ type: 'rate', rate: e.data }),
+            onError: (e: { data: number }) => {
+              const code: PlayerError = e.data === 101 || e.data === 150 ? 'embed-blocked' : e.data === 100 ? 'not-found' : 'load-failed'
+              this.ev.emit({ type: 'error', code })
+            },
+          },
+        })
+      })
+      .catch(() => this.ev.emit({ type: 'error', code: 'load-failed' }))
+  }
+
+  private onState(s: number) {
+    this.state = s
+    if (this.pauseTimer) {
+      clearTimeout(this.pauseTimer)
+      this.pauseTimer = null
+    }
+    if (s === S.PLAYING) this.ev.emit({ type: 'play' })
+    else if (s === S.ENDED) this.ev.emit({ type: 'ended' })
+    else if (s === S.PAUSED) {
+      // Dragging the progress bar pauses for a moment. Only report a pause that sticks.
+      this.pauseTimer = setTimeout(() => {
+        this.pauseTimer = null
+        if (this.state === S.PAUSED) this.ev.emit({ type: 'pause' })
+      }, 350)
+    }
+  }
+
+  private watchClock() {
+    if (!this.p) return
+    const t = this.getTime()
+    const wall = performance.now()
+    const moving = this.state === S.PLAYING
+    const advance = moving ? ((wall - this.lastWall) / 1000) * this.getRate() : 0
+    if (Math.abs(t - this.lastT - advance) > 1.2) this.ev.emit({ type: 'seek', time: t })
+    this.lastT = t
+    this.lastWall = wall
+  }
+
+  sync() {
+    this.watchClock()
+  }
+  getTime() {
+    return this.p?.getCurrentTime?.() ?? 0
+  }
+  getDuration() {
+    return this.p?.getDuration?.() ?? 0
+  }
+  isPlaying() {
+    // While a pause is still being confirmed, keep treating the player as playing.
+    return this.state === S.PLAYING || this.state === S.BUFFERING || this.pauseTimer !== null
+  }
+  isBuffering() {
+    return this.state === S.BUFFERING
+  }
+  async play() {
+    if (!this.p) return false
+    this.p.playVideo()
+    for (let i = 0; i < 8; i++) {
+      await sleep(200)
+      if (this.isPlaying()) return true
+    }
+    return false
+  }
+  pause() {
+    this.p?.pauseVideo()
+  }
+  seek(t: number) {
+    if (!this.p) return
+    this.p.seekTo(t, true)
+    this.lastT = t
+    this.lastWall = performance.now()
+  }
+  getRate() {
+    return this.p?.getPlaybackRate?.() ?? 1
+  }
+  setRate(r: number) {
+    this.p?.setPlaybackRate(r)
+  }
+  on(cb: Parameters<PlayerAdapter['on']>[0]) {
+    this.ev.on(cb)
+  }
+  destroy() {
+    this.dead = true
+    if (this.poll) clearInterval(this.poll)
+    if (this.pauseTimer) clearTimeout(this.pauseTimer)
+    try {
+      this.p?.destroy()
+    } catch {
+      /* already gone */
+    }
+  }
+}
