@@ -27,8 +27,8 @@ Alle Farben sind Tokens in `src/styles/app.css`. Komponenten benutzen nur Tokens
 | `--line` | `#E2E5EA` | `#262B34` | Linien, Rahmen |
 | `--fg` | `#0D1117` | `#ECEFF3` | Text, Hauptknöpfe, eigene Sprechblasen |
 | `--muted` | `#5B6574` | `#9AA4B2` | Nebentexte, Ereignisse im Chat |
-| `--ok` | `#0E9F6E` | `#34D399` | „synchron“, Live-Punkt, erkannter Link |
-| `--hot` | `#E5484D` | `#E5484D` | Fehler, Zähler für neue Nachrichten |
+| `--ok` | `#0A7F58` | `#34D399` | „synchron“, Live-Punkt, erkannter Link |
+| `--hot` | `#C62F35` | `#E5484D` | Fehler, Zähler für neue Nachrichten |
 
 Dunkel folgt automatisch der Geräte-Einstellung. Grün ist die einzige Akzentfarbe und bedeutet immer „läuft, alles synchron“.
 
@@ -45,6 +45,22 @@ Dunkel folgt automatisch der Geräte-Einstellung. Grün ist die einzige Akzentfa
 - Seitenrand mindestens 16 px, auch am Handy.
 - Abstände zwischen Elementen über `gap`, nicht über einzelne Margins.
 - Radien: Karten 14 px, Felder 10 px, Knöpfe 10 px, Sprechblasen 14 px mit einer 6-px-Ecke zur Person hin, Mini-Fenster 18 px.
+
+## Größen
+
+Felder und Knöpfe haben feste Höhen, damit alles in einer Reihe gleich hoch ist.
+
+| Was | Höhe | Token |
+|---|---|---|
+| Feld, Knopf | 44 px | `--control-h` |
+| Kleines Feld, kleiner Knopf | 36 px | `--control-h-sm` |
+| Icon-Knopf neben einem Feld (Senden) | 44 × 44 px | Standard |
+| Icon-Knopf in Kopfzeilen | 38 × 38 px | `--icon-btn` auf `.topbar` / `.sp-head` |
+| Icon-Knopf im Mini-Fenster | 32 × 32 px | `--icon-btn` auf `.mini-actions` |
+
+- Icon-Knöpfe sind immer quadratisch. Größe nie über `padding` regeln, sondern über `--icon-btn` am Eltern-Element.
+- Kein Feld und kein Knopf bekommt eigenes `padding` oben und unten. Die Höhe kommt nur aus den Tokens.
+- Icons in Knöpfen sind 18 px, in kleinen Knöpfen 16 px.
 - Schatten nur für Dinge, die schweben: Video, Menüs, Mini-Fenster. Klar benutzt sonst Linien statt Schatten.
 
 ## Bausteine
@@ -54,7 +70,7 @@ Dunkel folgt automatisch der Geräte-Einstellung. Grün ist die einzige Akzentfa
 | Knopf, Haupt | `btn btn-primary`: Hintergrund `--fg`, Text `--bg`. Einer pro Bereich. |
 | Knopf, Neben | `btn btn-secondary`: Fläche `--surface-2`, Linie `--line`. |
 | Knopf, leise | `btn btn-ghost`: ohne Fläche, für Icon-Knöpfe in Kopfzeilen. |
-| Icon-Knopf | `btn-icon` + `aria-label` + `data-tip="…"`. |
+| Icon-Knopf | `btn-icon` + `aria-label` + `data-tip="…"`. Immer quadratisch (siehe Größen). Unten am Rand mit `data-tip-up`. |
 | Code | `ticket`: „Code“ klein und grau, daneben der Code in Mono. |
 | Status | Punkt + Text („Verbinde …“, „Noch niemand da“, „3 im Raum“) + Zeit in Mono. |
 | Leute | Nebeneinander: Avatar + Name, bei dir „(du)“. Darunter „Deinen Namen ändern“ als Textlink. |
@@ -99,6 +115,7 @@ Alle Texte stehen in `src/copy.ts`, auf Deutsch und Englisch.
 ## Barrierefreiheit
 
 - Kontrast mindestens 4,5 : 1 für Text. Namen im Chat stehen deshalb in `--fg`, die Farbe der Person zeigt der Avatar.
+- Der Buchstabe im Avatar ist dunkel oder weiß, je nachdem was auf der Farbe besser lesbar ist (`inkOn` in `src/ui/ink.ts`).
 - Sichtbarer Fokus-Rahmen in `--focus` auf allem, was man anklicken kann.
 - Jedes Feld hat ein Label (sichtbar oder `sr-only`).
 - Icon-Knöpfe haben `aria-label`. Der Chat ist `aria-live="polite"`.
@@ -113,7 +130,8 @@ Alle Texte stehen in `src/copy.ts`, auf Deutsch und Englisch.
 
 - [ ] Nur Tokens, keine festen Farben
 - [ ] Kein `uppercase`, keine Pillen
-- [ ] Icon-Knöpfe mit `aria-label` und `data-tip`
+- [ ] Icon-Knöpfe mit `aria-label` und `data-tip`, quadratisch
+- [ ] Felder und Knöpfe in einer Reihe gleich hoch (`--control-h`)
 - [ ] Funktioniert bei 390 px Breite und im dunklen Modus
 - [ ] Leerer Zustand, Lade-Zustand und Fehler haben einen Text
 - [ ] Erscheinen mit `k-focus` oder `k-pop`, nichts bleibt unscharf

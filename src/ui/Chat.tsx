@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactN
 import { t } from '../copy'
 import type { FeedEvent, FeedItem, PartyLike } from '../sync/party'
 import { IconArrowDown, IconChat, IconFilm, IconGauge, IconJump, IconPause, IconPlay, IconSend, IconUserMinus, IconUserPlus } from './Icons'
+import { inkOn } from './ink'
 
 type ChatMsg = Extract<FeedItem, { type: 'chat' }>
 type EventItem = Extract<FeedItem, { type: 'event' }>
@@ -113,7 +114,7 @@ export function Chat({ party, feed, selfId, compact }: { party: PartyLike; feed:
             return (
               <li key={r.key} className={self ? 'grp grp-self' : 'grp'}>
                 {!self && (
-                  <span className="avatar avatar-xs" style={{ background: r.color }} aria-hidden="true">
+                  <span className="avatar avatar-xs" style={{ background: r.color, color: inkOn(r.color) }} aria-hidden="true">
                     {r.name.slice(0, 1).toUpperCase()}
                   </span>
                 )}
@@ -152,7 +153,7 @@ export function Chat({ party, feed, selfId, compact }: { party: PartyLike; feed:
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
-        <button className="btn btn-primary btn-icon" type="submit" aria-label={t.send} disabled={!text.trim()}>
+        <button className="btn btn-primary btn-icon" type="submit" aria-label={t.send} data-tip={t.send} data-tip-up disabled={!text.trim()}>
           <IconSend />
         </button>
       </form>

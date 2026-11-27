@@ -17,8 +17,8 @@
   --accent: #0d1117;
   --accent-fg: #ffffff;
   --accent-2: #0e9f6e;
-  --hot: #e5484d;
-  --ok: #0e9f6e;
+  --hot: #c62f35;
+  --ok: #0a7f58;
   --focus: #0e9f6e;
   --screen-bg: #0b0d10;
 
@@ -33,6 +33,8 @@
   --radius: 14px;
   --radius-sm: 10px;
   --radius-btn: 10px;
+  --control-h: 44px;
+  --control-h-sm: 36px;
   --bw: 1px;
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 10px 30px rgba(16, 24, 40, 0.07);
   --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
@@ -127,7 +129,7 @@
 
   --radius: 14px;
   --radius-sm: 10px;
-  --radius-btn: 12px;
+  --radius-btn: 10px;
   --bw: 2.5px;
   --shadow: 6px 6px 0 #121016;
   --shadow-sm: 4px 4px 0 #121016;
@@ -159,6 +161,7 @@
     --accent-fg: #0b0d10;
     --accent-2: #34d399;
     --ok: #34d399;
+    --hot: #e5484d;
     --focus: #34d399;
     --sky-1: #1a1f27;
     --sky-2: #2a313c;
@@ -266,6 +269,7 @@ a {
 }
 
 .topbar {
+  --icon-btn: 38px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -311,7 +315,8 @@ a {
   align-items: center;
   justify-content: center;
   gap: 0.5em;
-  padding: 0.8em 1.2em;
+  height: var(--control-h);
+  padding: 0 1.2em;
   border: var(--bw) solid transparent;
   border-radius: var(--radius-btn);
   font-weight: 650;
@@ -352,12 +357,23 @@ a {
 .btn-ghost:hover {
   background: var(--surface-2);
 }
+.btn svg {
+  flex-shrink: 0;
+}
 .btn-sm {
-  padding: 0.6em 0.9em;
+  height: var(--control-h-sm);
+  padding: 0 0.9em;
   font-size: 0.875rem;
 }
+/* Always a square. Bars set --icon-btn to make all their icon buttons the same size. */
 .btn-icon {
-  padding: 0.6em;
+  width: var(--icon-btn, var(--control-h));
+  height: var(--icon-btn, var(--control-h));
+  padding: 0;
+  flex: none;
+}
+.btn-icon.btn-sm {
+  --icon-btn: var(--control-h-sm);
 }
 .btn-block {
   width: 100%;
@@ -386,8 +402,10 @@ a {
 .input {
   width: 100%;
   min-width: 0;
-  padding: 0.8em 1em;
+  height: var(--control-h);
+  padding: 0 1em;
   font-size: 1rem;
+  line-height: 1.3;
   background: var(--input-bg);
   color: var(--fg);
   border: var(--bw) solid var(--line);
@@ -398,7 +416,7 @@ a {
 }
 .input::placeholder {
   color: var(--muted);
-  opacity: 0.8;
+  opacity: 1;
 }
 .input:focus {
   outline: none;
@@ -409,8 +427,8 @@ a {
   border-color: var(--hot);
 }
 .input-sm {
-  padding: 0.6em 0.8em;
-  font-size: 0.9rem;
+  height: var(--control-h-sm);
+  padding: 0 0.8em;
 }
 .field-row {
   display: flex;
@@ -938,8 +956,9 @@ a {
   flex-wrap: wrap;
   gap: 10px 16px;
 }
-.stage-bar > .btn {
+.stage-bar > .btn-ghost {
   margin-left: auto;
+  margin-right: -0.9em;
 }
 .status {
   display: inline-flex;
@@ -1115,7 +1134,7 @@ a {
 .feed {
   list-style: none;
   margin: 0;
-  padding: 2px 4px 2px 0;
+  padding: 2px 0;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -1216,16 +1235,20 @@ a {
 }
 .feed-new {
   position: absolute;
-  left: 50%;
+  left: 0;
+  right: 0;
   bottom: 8px;
-  transform: translateX(-50%);
+  width: max-content;
+  margin-inline: auto;
   box-shadow: var(--shadow);
   z-index: 2;
 }
 .chat-form {
   display: flex;
+  align-items: center;
   gap: 8px;
   margin-top: 12px;
+  --icon-btn: var(--control-h);
 }
 .chat-form .btn {
   flex-shrink: 0;
@@ -1268,11 +1291,6 @@ a {
 /* ---------- Design picker ---------- */
 .picker {
   position: relative;
-}
-.picker > .btn {
-  gap: 6px;
-  padding: 0.55em 0.75em;
-  font-size: 0.875rem;
 }
 .picker-menu {
   position: absolute;
@@ -1545,6 +1563,10 @@ a {
   background: var(--surface);
   border: 2px solid var(--line);
 }
+[data-design='pop'] .grp-self .bubble {
+  background: var(--bubble-self);
+  color: var(--bubble-self-fg);
+}
 [data-design='kino'] .chat {
   --bubble-self: var(--accent);
   --bubble-self-fg: var(--accent-fg);
@@ -1594,7 +1616,10 @@ a {
   max-width: 11ch;
 }
 [data-design='klar'] .status-alone .status-dot {
-  background: #f5a524;
+  background: var(--muted);
+}
+[data-design='klar'] .preview-screen {
+  background: var(--sky-1);
 }
 
 /* ---------- Narrow screens ---------- */
@@ -1626,6 +1651,9 @@ a {
   .field-row {
     flex-direction: column;
   }
+  .field-row .input {
+    flex: none;
+  }
   .chat-form,
   .rename {
     flex-direction: row;
@@ -1646,12 +1674,16 @@ a {
   .ticket-label {
     display: none;
   }
+  .ticket-code,
   [data-design='kino'] .ticket-code {
     border-left: 0;
+  }
+  [data-design='kino'] .ticket-code {
     padding-left: 14px;
   }
-  .stage-bar > .btn {
-    margin-left: 0;
+  .stage-bar > .btn-ghost {
+    margin-left: -0.9em;
+    margin-right: 0;
   }
   .screen-banner {
     flex-direction: column;
@@ -1921,7 +1953,6 @@ a {
 
   /* Text that changes in place (copy button, status) */
   [data-design='klar'] .swap {
-    display: inline-block;
     animation: k-swap 0.35s var(--ease) backwards;
   }
 

@@ -13,6 +13,7 @@ import { timecode } from '../../src/lib/time'
 import { Chat } from '../../src/ui/Chat'
 import { applyDesign } from '../../src/ui/design'
 import { IconCheck, IconCopy } from '../../src/ui/Icons'
+import { inkOn } from '../../src/ui/ink'
 import { Mark } from '../../src/ui/Logo'
 import { ReactionBar, Reactions } from '../../src/ui/Reactions'
 import { useSnapshot } from '../../src/ui/useParty'
@@ -73,7 +74,7 @@ function Bubble({ unread, live }: { unread: number; live: boolean }) {
   const drag = useDrag(() => link.post({ t: 'mini', mode: 'open' }))
   return (
     <button type="button" data-drag className="mini-bubble" aria-label={t.ext.miniOpen} {...drag}>
-      <Mark size={30} />
+      <Mark size={28} />
       {live && <span className="mini-live" aria-hidden="true" />}
       {unread > 0 && <span className="mini-badge">{unread > 9 ? '9+' : unread}</span>}
     </button>
@@ -102,7 +103,7 @@ function Card() {
         <div className="mini-actions">
           <button
             type="button"
-            className="btn btn-ghost btn-icon btn-sm"
+            className="btn btn-ghost btn-icon"
             aria-label={copied ? t.copied : t.copyLink}
             data-tip={copied ? t.copied : t.copyLink}
             data-tip-show={copied ? '' : undefined}
@@ -122,7 +123,7 @@ function Card() {
           </button>
           <button
             type="button"
-            className="btn btn-ghost btn-icon btn-sm"
+            className="btn btn-ghost btn-icon"
             aria-label={t.ext.openPanel}
             data-tip={t.ext.openPanel}
             onClick={() => {
@@ -134,7 +135,7 @@ function Card() {
           </button>
           <button
             type="button"
-            className="btn btn-ghost btn-icon btn-sm"
+            className="btn btn-ghost btn-icon"
             aria-label={t.ext.minimize}
             data-tip={t.ext.minimize}
             onClick={() => link.post({ t: 'mini', mode: 'bubble' })}
@@ -151,7 +152,7 @@ function Card() {
           </span>
           <span className="mini-faces">
             {snap.members.map((m) => (
-              <span key={m.id} className="avatar avatar-xs" style={{ background: m.color }} title={m.name}>
+              <span key={m.id} className="avatar avatar-xs" style={{ background: m.color, color: inkOn(m.color) }} title={m.name}>
                 {m.name.slice(0, 1).toUpperCase()}
               </span>
             ))}

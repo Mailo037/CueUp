@@ -18,10 +18,11 @@ body {
   flex-direction: column;
 }
 .sp-head {
+  --icon-btn: 38px;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 12px 14px;
+  padding: 12px 16px;
   border-bottom: var(--bw) solid var(--line);
   background: color-mix(in srgb, var(--bg) 78%, transparent);
   -webkit-backdrop-filter: saturate(180%) blur(18px);
@@ -67,7 +68,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 18px 14px 14px;
+  padding: 18px 16px 16px;
   overflow-y: auto;
 }
 .sp-start {
@@ -150,8 +151,11 @@ body {
 .sp-live {
   width: 100%;
 }
-.sp-live .timecode {
+.sp-live .timecode,
+.mini-bar .timecode {
   margin-left: auto;
+  padding-left: 0;
+  border-left: 0;
 }
 .sp-notice {
   display: flex;
@@ -239,7 +243,9 @@ body {
   color: var(--fg);
 }
 .check input {
-  margin: 2px 0 0;
+  width: 14px;
+  height: 14px;
+  margin: calc((1lh - 14px) / 2) 0 0;
   accent-color: var(--fg);
   flex-shrink: 0;
 }
@@ -282,8 +288,10 @@ html.in-mini body {
   letter-spacing: 0.08em;
 }
 .mini-actions {
+  --icon-btn: 32px;
   margin-left: auto;
   display: flex;
+  align-items: center;
   gap: 2px;
 }
 .mini-actions [data-tip]::before {
@@ -331,9 +339,6 @@ html.in-mini body {
 .mini-faces .avatar:first-child {
   margin-left: 0;
 }
-.mini-bar .timecode {
-  margin-left: auto;
-}
 .mini-bubble {
   position: relative;
   width: 100vw;
@@ -361,12 +366,14 @@ html.in-mini body {
   background: var(--ok);
   border: 2px solid var(--surface);
 }
+/* Stays inside the 60 px circle; the ring separates it from the logo below */
 .mini-badge {
   position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 20px;
-  height: 20px;
+  top: 7px;
+  right: 7px;
+  width: 18px;
+  height: 18px;
+  box-shadow: 0 0 0 2px var(--surface);
   display: grid;
   place-items: center;
   border-radius: 50%;

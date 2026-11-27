@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { t } from '../copy'
 import type { Member, PartyLike } from '../sync/party'
+import { inkOn } from './ink'
 
 /** Everyone in the room, side by side. Your own name can be changed below the list. */
 export function People({ party, members, onRename }: { party: PartyLike; members: Member[]; onRename: (n: string) => void }) {
@@ -24,7 +25,7 @@ export function People({ party, members, onRename }: { party: PartyLike; members
       <ul className="people-list">
         {members.map((m) => (
           <li key={m.id} className="person">
-            <span className="avatar" style={{ background: m.color }} aria-hidden="true">
+            <span className="avatar" style={{ background: m.color, color: inkOn(m.color) }} aria-hidden="true">
               {m.name.slice(0, 1).toUpperCase()}
             </span>
             <span className="person-name">{m.name}</span>
