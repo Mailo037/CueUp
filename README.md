@@ -50,6 +50,25 @@ Alles kommt aus einer leichten Unschärfe scharf ins Bild:
 Wer am Gerät „Bewegung reduzieren“ eingestellt hat, sieht keine Animationen.
 Die Animationen stehen am Ende von `src/styles/app.css` („Klar in motion“).
 
+## Host, Regeln und Sperren
+
+Wer eine Party startet, ist der **Host**. Der Host kann:
+
+- einstellen, was die anderen dürfen: schreiben, abspielen und pausieren, spulen, das Video wechseln, Reaktionen schicken (am Anfang ist alles erlaubt)
+- einzelnen Leuten Rechte wegnehmen
+- Leute aus der Party entfernen oder sperren
+
+Jedes Gerät bekommt eine feste **ID aus 8 Zeichen**. Gesperrt wird diese ID, nicht der Name, und wenn möglich auch die Internet-Adresse (nur als Prüfsumme, niemand sieht sie).
+
+So funktioniert das ohne eigenen Server: Beim Start bekommt der Host einen geheimen Schlüssel, der nur in seinem Browser liegt. Regeln und Sperren unterschreibt er damit. Alle anderen Geräte prüfen die Unterschrift und halten sich daran, auch wenn der Host gerade nicht da ist. Der Party-Link enthält eine kurze Kennung des Schlüssels (`h=`), damit niemand anders sich als Host ausgeben kann.
+
+Grenzen: Wer seine Browserdaten löscht oder ein anderes Gerät und Netz nimmt, kann nach einer Sperre wiederkommen. Ein absichtlich veränderter Browser kann sich selbst Rechte geben, aber alle anderen ignorieren dann, was er schickt.
+
+Außerdem:
+- **Code verbergen:** Der Party-Code oben ist verschwommen, bis man draufklickt.
+- **@Erwähnen:** `@` im Chat zeigt die Leute im Raum. Wer erwähnt wird, sieht die Nachricht hervorgehoben.
+- **Namen merken:** Beim Namen eingeben kann man wählen, ob er fürs nächste Mal gespeichert wird.
+
 ## Auf Vercel veröffentlichen
 
 1. Repo auf [vercel.com/new](https://vercel.com/new) importieren.
@@ -143,6 +162,8 @@ npm run dev
 ```
 src/sync/party.ts         Sync-Logik: wer hat was zuletzt gemacht, wo steht das Video gerade
 src/sync/p2p.ts           Verbindung zwischen Geräten (Trystero, WebRTC)
+src/sync/rules.ts         Regeln des Hosts (wer darf was, Sperren)
+src/sync/sign.ts          Unterschriften für den Host (WebCrypto)
 src/player/controller.ts  verbindet Player und Party, korrigiert Abweichungen
 src/player/youtube.ts     YouTube-Player
 src/player/html5.ts       normale Videodateien und HLS

@@ -14,6 +14,10 @@ export interface Transport {
   on<K extends keyof TransportEvents>(event: K, cb: TransportEvents[K]): void
   /** Round trip time to a peer in ms, if the transport can measure it. */
   ping?(peerId: string): Promise<number>
+  /** The internet address a peer connects from, if the transport can tell. */
+  address?(peerId: string): Promise<string | null>
+  /** Close the connection to one peer. */
+  drop?(peerId: string): void
   leave(): void
 }
 

@@ -5,7 +5,7 @@
 //   mini window (iframe on page)  ──MINI_PORT───▶  offscreen document
 //
 // The party lives in the offscreen document, so it keeps going when the side panel is closed.
-import type { Reaction, Snapshot } from '../../src/sync/party'
+import type { Perm, Reaction, Snapshot } from '../../src/sync/party'
 
 export const VIDEO_PORT = 'cueup-video'
 export const PANEL_PORT = 'cueup-panel'
@@ -18,6 +18,8 @@ export type Session = {
   url: string
   host: string
   me: { name: string; color: string }
+  /** You started this party, so this browser is its host. */
+  create?: boolean
 }
 
 export type Flags = { hasVideo: boolean; blocked: boolean; tabGone: boolean; failed: boolean }
@@ -61,7 +63,11 @@ export type ToUi =
 export type FromUi =
   | { t: 'start'; session: Session }
   | { t: 'leave' }
-  | { t: 'chat'; text: string }
+  | { t: 'chat'; text: string; men?: string[] }
+  | { t: 'allow'; perm: Perm; on: boolean }
+  | { t: 'deny'; id: string; perm: Perm; denied: boolean }
+  | { t: 'kick'; id: string; ban: boolean }
+  | { t: 'unban' }
   | { t: 'react'; e: string }
   | { t: 'name'; name: string }
   | { t: 'mini'; mode: MiniMode }

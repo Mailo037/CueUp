@@ -1,0 +1,54 @@
+// What people other than the host may do in a party. Only the host can change this, and every
+// change is signed with the host's key, so the other devices can check it came from the host.
+
+export type Perm = 'chat' | 'control' | 'seek' | 'media' | 'react'
+export const PERMS: readonly Perm[] = ['chat', 'control', 'seek', 'media', 'react']
+
+export interface Policy {
+  /** Grows with every change. The highest one wins. */
+  v: number
+  /** The host's current peer id. */
+  host: string
+  /** What everyone may do. */
+  allow: Record<Perm, boolean>
+  /** Rights taken away from single people, by device id. */
+  deny: Record<string, Perm[]>
+  /** Banned device ids. */
+  banned: string[]
+  /** Banned internet addresses, hashed (see hashAddress). */
+  bannedIp: string[]
+}
+
+export const OPEN: Pick<Policy, 'allow' | 'deny' | 'banned' | 'bannedIp'> = {
+  allow: { chat: true, control: true, seek: true, media: true, react: true },
+  deny: {},
+  banned: [],
+  bannedIp: [],
+}
+
+const isPerm = (v: unknown): v is Perm => typeof v === 'string' && (PERMS as readonly string[]).includes(v)
+const ids = (v: unknown, max: number): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length <= 64).slice(-max) : []
+
+/** Check and tidy a policy that came over the network. */
+export function cleanPolicy(raw: unknown): Policy | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  if (typeof r.v !== 'number' || !Number.isFinite(r.v) || typeof r.host !== 'string') return null
+  const a = (r.allow ?? {}) as Record<string, unknown>
+  const allow = { ...OPEN.allow }
+  for (const p of PERMS) if (typeof a[p] === 'boolean') allow[p] = a[p] as boolean
+  const deny: Record<string, Perm[]> = {}
+  if (r.deny && typeof r.deny === 'object') {
+    for (const [dev, list] of Object.entries(r.deny as Record<string, unknown>).slice(0, 200)) {
+      if (dev.length > 64 || !Array.isArray(list)) continue
+      const perms = [...new Set(list.filter(isPerm))]
+      if (perms.length) deny[dev] = perms
+    }
+  }
+  return { v: r.v, host: r.host.slice(0, 64), allow, deny, banned: ids(r.banned, 200), bannedIp: ids(r.bannedIp, 200) }
+}
+
+/** The text the host signs for a policy. The room is part of it, so a policy can't be reused elsewhere. */
+export const policyData = (room: string, json: string) => `${room}|pol|${json}`
+export const kickData = (room: string, peer: string, ban: boolean, ts: number) => `${room}|kick|${peer}|${ban ? 1 : 0}|${ts}`

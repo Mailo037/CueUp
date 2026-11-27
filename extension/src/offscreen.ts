@@ -3,7 +3,20 @@
 import { SyncController } from '../../src/player/controller'
 import { Party } from '../../src/sync/party'
 import { openTransport } from '../../src/sync/transport'
-import { MINI_PORT, NO_FLAGS, PANEL_PORT, VIDEO_PORT, type Flags, type FromUi, type MiniMode, type Session, type ToContent, type ToUi } from './bridge'
+import { deviceId } from '../../src/lib/device'
+import { becomeHost, hostIdentity, hostTrust } from '../../src/lib/hostkey'
+import {
+  MINI_PORT,
+  NO_FLAGS,
+  PANEL_PORT,
+  VIDEO_PORT,
+  type Flags,
+  type FromUi,
+  type MiniMode,
+  type Session,
+  type ToContent,
+  type ToUi,
+} from './bridge'
 import { PortPlayer } from './portPlayer'
 
 type Port = chrome.runtime.Port
@@ -37,7 +50,9 @@ function setFlags(patch: Partial<Flags>) {
 /** The floating window shows when you asked for it, or as a small bubble while no side panel is open. */
 function pushMini() {
   if (!video || !session) return
-  const panels = [...uis.values()].filter((u) => u.kind === 'panel' && (u.windowId === undefined || u.windowId === session!.windowId)).length
+  const panels = [...uis.values()].filter(
+    (u) => u.kind === 'panel' && (u.windowId === undefined || u.windowId === session!.windowId),
+  ).length
   send(video.port, { t: 'mini', show: mini === 'open' || (mini === 'bubble' && panels === 0), mode: mini })
 }
 
@@ -77,9 +92,19 @@ async function start(s: Session) {
   for (const p of waiting) if (p.sender?.tab?.id === s.tabId) attachVideo(p)
   toUis(hello())
   try {
+    if (s.create) await becomeHost(s.code)
+    const identity = await hostIdentity(s.code)
     const tr = await openTransport(s.code, 'p2p')
     if (session !== s) return tr.leave()
-    const p = new Party(tr, { name: s.me.name, color: s.me.color, media: { kind: 'page', url: s.url, host: s.host } })
+    const p = new Party(tr, {
+      name: s.me.name,
+      color: s.me.color,
+      media: { kind: 'page', url: s.url, host: s.host },
+      device: deviceId(),
+      room: s.code,
+      host: identity,
+      trust: hostTrust(s.code, null),
+    })
     party = p
     unsub = [p.subscribe(() => toUis({ t: 'snap', snap: p.getSnapshot(), exp: p.expected() })), p.onReaction((r) => toUis({ t: 're', r }))]
     toUis(hello())
@@ -110,7 +135,15 @@ function onUi(port: Port, m: FromUi) {
     case 'leave':
       return end()
     case 'chat':
-      return party?.chat(m.text)
+      return party?.chat(m.text, m.men)
+    case 'allow':
+      return party?.setAllow(m.perm, m.on)
+    case 'deny':
+      return party?.setDeny(m.id, m.perm, m.denied)
+    case 'kick':
+      return party?.kick(m.id, m.ban)
+    case 'unban':
+      return party?.unbanAll()
     case 'react':
       return party?.react(m.e)
     case 'name':

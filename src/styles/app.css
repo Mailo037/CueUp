@@ -1740,6 +1740,244 @@ a {
   }
 }
 
+/* ---------- Host, rules and moderation ---------- */
+/* The code is blurred until clicked, so it doesn't show on a stream or screenshot. */
+.code-reveal {
+  position: relative;
+  background: none;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  color: inherit;
+  cursor: pointer;
+}
+.mini-code.code-reveal {
+  border: 0;
+  padding: 4px 6px;
+  margin: -4px -6px;
+  border-radius: 6px;
+}
+.code-text {
+  filter: blur(5px);
+  user-select: none;
+  transition: filter 0.3s var(--ease, ease);
+}
+.code-reveal[data-shown] .code-text {
+  filter: none;
+  user-select: text;
+}
+.code-eye {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--fg);
+  opacity: 0.75;
+}
+.code-reveal:hover .code-eye {
+  opacity: 1;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--fg);
+  font-size: 0.875rem;
+}
+.check input {
+  width: 16px;
+  height: 16px;
+  margin: calc((1lh - 16px) / 2) 0 0;
+  accent-color: var(--fg);
+  flex-shrink: 0;
+}
+.check-off {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.host-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.people-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  margin-top: 12px;
+}
+.people .people-foot .link-btn {
+  margin-top: 0;
+}
+.my-id {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.my-id code,
+.pop-id {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.member-menu-btn {
+  --icon-btn: 28px;
+}
+
+/* Popups: settings for the host, the menu per person */
+.pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  width: 280px;
+  max-width: calc(100vw - 16px);
+  padding: 12px;
+  background: var(--surface);
+  border: var(--bw) solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+  z-index: 40;
+  text-align: left;
+}
+.member-menu {
+  position: fixed;
+  right: auto;
+}
+.pop-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 0.9rem;
+}
+.pop-group {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pop-label,
+.pop-title {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.pop-title {
+  font-size: 0.9rem;
+  color: var(--fg);
+}
+.pop-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: var(--bw) solid var(--line);
+}
+.pop-actions .btn {
+  justify-content: flex-start;
+}
+.pop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: var(--bw) solid var(--line);
+  font-size: 0.8125rem;
+}
+.pop-hint {
+  margin-top: 12px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.pop-actions .pop-hint {
+  margin-top: 0;
+}
+.btn-danger {
+  color: var(--hot);
+}
+
+/* "Only the host can ..." */
+.stage,
+.sp {
+  position: relative;
+}
+.toast {
+  position: absolute;
+  top: 12px;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 0.875rem;
+  text-align: center;
+  box-shadow: var(--shadow);
+  z-index: 20;
+  pointer-events: none;
+}
+
+/* @mentions */
+.mention {
+  padding: 0 2px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ok) 22%, transparent);
+  color: inherit;
+  font-weight: 600;
+}
+.bubble-mention {
+  background: color-mix(in srgb, var(--ok) 14%, var(--surface-2));
+  box-shadow: inset 3px 0 0 var(--ok);
+}
+.mention-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 4px;
+  background: var(--surface);
+  border: var(--bw) solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+}
+.mention-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--fg);
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+[aria-selected='true'] > .mention-item {
+  background: var(--surface-2);
+}
+.chat-form .input:disabled {
+  background: var(--surface-2);
+  cursor: not-allowed;
+}
+
 /* ---------- Room on phones: video on top, a slim info bar, chat fills the rest (like a stream app) ---------- */
 @media (max-width: 960px) {
   .page.room {
@@ -1931,6 +2169,9 @@ a {
   .page.room .chat-react-btn {
     display: inline-flex;
     margin-right: -4px;
+  }
+  .page.room .mention-list {
+    margin: 0 16px 8px;
   }
 }
 
@@ -2223,9 +2464,14 @@ a {
   }
 
   /* Menus and cards that appear */
-  [data-design='klar'] .picker-menu {
+  [data-design='klar'] .picker-menu,
+  [data-design='klar'] .pop,
+  [data-design='klar'] .mention-list {
     transform-origin: top right;
     animation: k-pop 0.28s var(--ease) backwards;
+  }
+  [data-design='klar'] .toast {
+    animation: k-focus-sm 0.4s var(--ease) backwards;
   }
   [data-design='klar'] .gate-card {
     animation: k-pop 0.8s var(--ease) 0.05s backwards;

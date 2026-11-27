@@ -47,19 +47,21 @@ export class SyncController {
           this.appliedRev = -1
           this.reconcile()
           return
+        // When the host's rules don't allow an action, the party says no and the player goes back.
         case 'play':
           this.setBlocked(false)
-          if (!s.playing && !fresh) party.play(player.getTime())
-          else this.reconcile()
+          if (!s.playing && !fresh) {
+            if (!party.play(player.getTime())) this.revert()
+          } else this.reconcile()
           return
         case 'pause':
-          if (s.playing && !fresh && !this.nearEnd(player.getTime())) party.pause(player.getTime())
+          if (s.playing && !fresh && !this.nearEnd(player.getTime()) && !party.pause(player.getTime())) this.revert()
           return
         case 'seek':
-          if (Math.abs(e.time - party.expected()) > SEEK_NOTICE) party.seek(e.time)
+          if (Math.abs(e.time - party.expected()) > SEEK_NOTICE && !party.seek(e.time)) this.revert()
           return
         case 'rate':
-          if (Math.abs(e.rate - s.rate) > 0.01 && !fresh) party.setRate(e.rate)
+          if (Math.abs(e.rate - s.rate) > 0.01 && !fresh && !party.setRate(e.rate)) this.revert()
           return
         case 'ended':
           party.ended(player.getDuration() || player.getTime())
@@ -71,6 +73,13 @@ export class SyncController {
     })
     this.unsub = party.subscribe(() => this.reconcile())
     this.timer = setInterval(() => this.reconcile(), 1000)
+  }
+
+  /** Put the player back to the party state right away. */
+  private revert() {
+    this.appliedRev = -1
+    this.lastCorrection = -Infinity
+    this.reconcile()
   }
 
   private nearEnd(t: number) {

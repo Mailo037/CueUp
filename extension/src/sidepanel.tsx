@@ -9,7 +9,7 @@ import '../../src/styles/app.css'
 import './ext.css'
 import { t } from '../../src/copy'
 import { codeFromText, newCode } from '../../src/lib/code'
-import { roomPath, roomUrl } from '../../src/lib/links'
+import { newRoomPath, roomUrl } from '../../src/lib/links'
 import { youTubeId, type Media } from '../../src/lib/media'
 import { KEYS, load, save } from '../../src/lib/storage'
 import { timecode } from '../../src/lib/time'
@@ -17,6 +17,7 @@ import { COLORS, type PartyLike, type Snapshot } from '../../src/sync/party'
 import { Chat } from '../../src/ui/Chat'
 import { applyDesign } from '../../src/ui/design'
 import { DesignPicker } from '../../src/ui/DesignPicker'
+import { DeniedToast, HostSettings, SecretCode } from '../../src/ui/Host'
 import { IconCheck, IconCopy, IconLeave } from '../../src/ui/Icons'
 import { Mark } from '../../src/ui/Logo'
 import { People } from '../../src/ui/People'
@@ -151,14 +152,22 @@ function Start({ tab }: { tab: TabInfo | null }) {
     return { name: n, color: myColor() }
   }
 
-  const begin = async (roomCode: string) => {
+  const begin = async (roomCode: string, create = false) => {
     const who = me()
     if (!who || !tab || busy) return
     setBusy(true)
     setError(null)
     // Ask once per site, so the panel can follow the video after reloads and new episodes.
     await chrome.permissions.request({ origins: [new URL(tab.url).origin + '/*'] }).catch(() => false)
-    const session: Session = { code: roomCode, tabId: tab.id, windowId: tab.windowId, url: tab.url.split('#')[0], host: tab.host, me: who }
+    const session: Session = {
+      code: roomCode,
+      tabId: tab.id,
+      windowId: tab.windowId,
+      url: tab.url.split('#')[0],
+      host: tab.host,
+      me: who,
+      create,
+    }
     try {
       // The party runs in a hidden extension page, so it survives closing this panel.
       await link.open(true)
@@ -191,7 +200,7 @@ function Start({ tab }: { tab: TabInfo | null }) {
     } catch {
       /* start from the beginning */
     }
-    await chrome.tabs.create({ url: WEB + roomPath(newCode(), media, start), index: (await chrome.tabs.get(tab.id)).index + 1 })
+    await chrome.tabs.create({ url: WEB + newRoomPath({ media, start }), index: (await chrome.tabs.get(tab.id)).index + 1 })
   }
 
   const joinCode = (e: FormEvent) => {
@@ -270,7 +279,7 @@ function Start({ tab }: { tab: TabInfo | null }) {
               {t.ext.startYouTube}
             </button>
             <p className="note">{t.ext.ytHint}</p>
-            <button className="btn btn-secondary btn-block" type="button" disabled={busy} onClick={() => begin(newCode())}>
+            <button className="btn btn-secondary btn-block" type="button" disabled={busy} onClick={() => begin(newCode(), true)}>
               {t.ext.startHereYouTube}
             </button>
             <p className="note">{t.ext.pageHint}</p>
@@ -279,7 +288,7 @@ function Start({ tab }: { tab: TabInfo | null }) {
 
         {mode.kind === 'page' && (
           <div className="sp-actions">
-            <button className="btn btn-primary btn-block" type="button" disabled={busy} onClick={() => begin(newCode())}>
+            <button className="btn btn-primary btn-block" type="button" disabled={busy} onClick={() => begin(newCode(), true)}>
               {t.ext.startHere}
             </button>
             <p className="note">{t.ext.pageHint}</p>
@@ -337,17 +346,18 @@ function PartyView({ session, current }: { session: Session; current: TabInfo | 
   const snap = useSnapshot(link.party)
   const { flags } = st
   const elsewhere = !flags.tabGone && current && current.id !== session.tabId && !PINNED
-  const url = roomUrl(WEB, session.code, { kind: 'page', url: session.url, host: session.host })
+  const url = roomUrl(WEB, session.code, { kind: 'page', url: session.url, host: session.host }, snap?.host.fp)
 
   return (
     <div className="sp">
       <header className="sp-head">
         <Mark size={26} />
-        <div className="ticket" aria-label={`${t.code} ${session.code}`}>
-          <span className="ticket-code">{session.code}</span>
+        <div className="ticket">
+          <SecretCode code={session.code} />
         </div>
         <div className="sp-head-end">
           <CopyLink text={url} />
+          {snap?.host.me && <HostSettings party={link.party} snap={snap} />}
           <button
             type="button"
             className="btn btn-ghost btn-icon"
@@ -370,6 +380,15 @@ function PartyView({ session, current }: { session: Session; current: TabInfo | 
         {snap && <LiveBar party={link.party} snap={snap} />}
 
         {flags.failed && <p className="sp-notice sp-notice-error">{t.connectFailed}</p>}
+        {snap?.removed && (
+          <div className="sp-notice sp-notice-error">
+            <p>{snap.removed === 'banned' ? t.banned : t.kicked}</p>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => endParty(link)}>
+              {t.leave}
+            </button>
+          </div>
+        )}
+        {snap && <DeniedToast denied={snap.denied} />}
         {elsewhere && (
           <div className="sp-notice">
             <p>{t.ext.otherTab(session.host)}</p>
@@ -397,9 +416,15 @@ function PartyView({ session, current }: { session: Session; current: TabInfo | 
 
         {snap ? (
           <>
-            <People party={link.party} members={snap.members} onRename={(n) => save(KEYS.name, n)} />
-            <Chat party={link.party} feed={snap.feed} selfId={snap.selfId} />
-            <ReactionBar party={link.party} />
+            <People
+              party={link.party}
+              members={snap.members}
+              policy={snap.policy}
+              isHost={snap.host.me}
+              onRename={(n) => save(KEYS.name, n)}
+            />
+            <Chat party={link.party} snap={snap} />
+            {snap.can.react && <ReactionBar party={link.party} />}
           </>
         ) : (
           <p className="loading">{t.connecting}</p>

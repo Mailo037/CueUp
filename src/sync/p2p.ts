@@ -48,6 +48,31 @@ export async function p2pTransport(room: string): Promise<Transport> {
     },
     on: (event, cb) => events.on(event, cb),
     ping: (peerId) => r.ping(peerId),
+    async address(peerId) {
+      const pc = r.getPeers()[peerId]?.connection
+      if (!pc) return null
+      const stats = await pc.getStats()
+      let pairId: string | undefined
+      stats.forEach((s) => {
+        if (s.type === 'transport' && s.selectedCandidatePairId) pairId = s.selectedCandidatePairId
+      })
+      let remoteId: string | undefined
+      stats.forEach((s) => {
+        if (s.type === 'candidate-pair' && (pairId ? s.id === pairId : s.nominated && s.state === 'succeeded')) remoteId = s.remoteCandidateId
+      })
+      const remote = remoteId ? stats.get(remoteId) : undefined
+      // Relayed connections only show the relay's address, and .local names hide the real one.
+      if (!remote || remote.candidateType === 'relay') return null
+      const addr: string | undefined = remote.address ?? remote.ip
+      return addr && !addr.endsWith('.local') ? addr : null
+    },
+    drop(peerId) {
+      try {
+        r.getPeers()[peerId]?.connection?.close()
+      } catch {
+        /* already gone */
+      }
+    },
     leave() {
       r.leave().catch(() => {})
     },

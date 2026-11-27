@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { t } from '../copy'
-import type { FeedEvent, FeedItem, PartyLike } from '../sync/party'
+import type { FeedEvent, FeedItem, Member, PartyLike, Snapshot } from '../sync/party'
 import {
   IconArrowDown,
   IconChat,
@@ -10,9 +10,11 @@ import {
   IconPause,
   IconPlay,
   IconSend,
+  IconShield,
   IconSmile,
   IconUserMinus,
   IconUserPlus,
+  IconUserX,
 } from './Icons'
 import { ReactionBar } from './Reactions'
 import { inkOn } from './ink'
@@ -25,14 +27,55 @@ type Row =
 
 const GROUP_MS = 3 * 60 * 1000
 
+const rule = <IconShield size={14} />
 const EVENT_ICON: Record<FeedEvent, ReactNode> = {
   joined: <IconUserPlus size={14} />,
   left: <IconUserMinus size={14} />,
+  removed: <IconUserX size={14} />,
   play: <IconPlay size={14} />,
   pause: <IconPause size={14} />,
   seek: <IconJump size={14} />,
   media: <IconFilm size={14} />,
   rate: <IconGauge size={14} />,
+  'chat-on': rule,
+  'chat-off': rule,
+  'control-on': rule,
+  'control-off': rule,
+  'seek-on': rule,
+  'seek-off': rule,
+  'media-on': rule,
+  'media-off': rule,
+  'react-on': rule,
+  'react-off': rule,
+}
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** Show "@Name" as a highlight for everyone the message mentions. */
+function withMentions(text: string, names: string[]): ReactNode {
+  if (!names.length) return text
+  const re = new RegExp(
+    `(@(?:${names
+      .sort((a, b) => b.length - a.length)
+      .map(escape)
+      .join('|')}))`,
+    'g',
+  )
+  return text.split(re).map((part, i) =>
+    i % 2 ? (
+      <mark key={i} className="mention">
+        {part}
+      </mark>
+    ) : (
+      part
+    ),
+  )
+}
+
+/** The "@word" right before the cursor, if you are typing one. */
+function mentionQuery(text: string, caret: number): { start: number; q: string } | null {
+  const m = /(^|\s)@([^\s@]{0,24})$/.exec(text.slice(0, caret))
+  return m ? { start: caret - m[2].length - 1, q: m[2].toLowerCase() } : null
 }
 
 /** Messages from the same person close together become one group, like in a messenger. */
@@ -59,21 +102,31 @@ const clock = (ts: number) => {
 }
 
 /** `reactions` adds an emoji button next to the input (shown on phones, where the bar under the video is hidden). */
-export function Chat({
-  party,
-  feed,
-  selfId,
-  compact,
-  reactions,
-}: {
-  party: PartyLike
-  feed: FeedItem[]
-  selfId: string
-  compact?: boolean
-  reactions?: boolean
-}) {
+export function Chat({ party, snap, compact, reactions }: { party: PartyLike; snap: Snapshot; compact?: boolean; reactions?: boolean }) {
+  const { feed, selfId, members, can, policy } = snap
   const [text, setText] = useState('')
   const [tray, setTray] = useState(false)
+  const [picked, setPicked] = useState<Member[]>([])
+  const [query, setQuery] = useState<{ start: number; q: string } | null>(null)
+  const [active, setActive] = useState(0)
+  const inputRef = useRef<HTMLInputElement>(null)
+  // After picking a name, put the cursor right behind it, before the next key press lands.
+  const caretTo = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const pos = caretTo.current
+    if (pos === null || !inputRef.current) return
+    caretTo.current = null
+    inputRef.current.setSelectionRange(pos, pos)
+  }, [text])
+  const others = members.filter((m) => !m.self)
+  const suggestions = query ? others.filter((m) => m.name.toLowerCase().startsWith(query.q)).slice(0, 6) : []
+  // Names to highlight: everyone here now, plus whoever a message named before they left.
+  const nameOf = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const f of feed) if (f.type === 'chat') map.set(f.from, f.name)
+    for (const m of members) map.set(m.id, m.name)
+    return map
+  }, [feed, members])
   const [unread, setUnread] = useState(0)
   const listRef = useRef<HTMLOListElement>(null)
   const stick = useRef(true)
@@ -109,11 +162,27 @@ export function Chat({
 
   const send = (e: FormEvent) => {
     e.preventDefault()
-    if (!text.trim()) return
-    party.chat(text)
+    if (!text.trim() || !can.chat) return
+    const mentions = picked.filter((m) => text.includes('@' + m.name)).map((m) => m.id)
+    party.chat(text, mentions)
     setText('')
+    setPicked([])
+    setQuery(null)
     stick.current = true
   }
+
+  const pick = (m: Member) => {
+    if (!query) return
+    const caret = inputRef.current?.selectionStart ?? text.length
+    const next = text.slice(0, query.start) + '@' + m.name + ' ' + text.slice(caret)
+    caretTo.current = query.start + m.name.length + 2
+    setText(next)
+    setPicked((p) => [...p.filter((x) => x.id !== m.id), m])
+    setQuery(null)
+  }
+
+  const chatOff = !can.chat
+  const placeholder = chatOff ? (policy && !policy.allow.chat ? t.chatOff : t.chatMuted) : t.chatPlaceholder
 
   return (
     <section className={compact ? 'chat chat-compact' : 'chat'} aria-label={t.chat}>
@@ -160,11 +229,15 @@ export function Chat({
                     {self ? <span className="sr-only">{t.you}</span> : <b>{r.name}</b>}
                     <time dateTime={new Date(r.ts).toISOString()}>{clock(r.ts)}</time>
                   </div>
-                  {r.msgs.map((m) => (
-                    <p key={m.id} className="bubble">
-                      {m.text}
-                    </p>
-                  ))}
+                  {r.msgs.map((m) => {
+                    const names = (m.mentions ?? []).map((id) => nameOf.get(id)).filter((n): n is string => !!n)
+                    const toMe = !self && !!m.mentions?.includes(selfId)
+                    return (
+                      <p key={m.id} className={toMe ? 'bubble bubble-mention' : 'bubble'}>
+                        {withMentions(m.text, names)}
+                      </p>
+                    )
+                  })}
                 </div>
               </li>
             )
@@ -177,13 +250,33 @@ export function Chat({
           </button>
         )}
       </div>
-      {reactions && tray && (
+      {reactions && tray && can.react && (
         <div className="react-tray">
           <ReactionBar party={party} />
         </div>
       )}
+      {suggestions.length > 0 && (
+        <ul className="mention-list" role="listbox" aria-label={t.mention}>
+          {suggestions.map((m, i) => (
+            <li key={m.id} role="option" aria-selected={i === active}>
+              <button
+                type="button"
+                className="mention-item"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pick(m)}
+                onMouseEnter={() => setActive(i)}
+              >
+                <span className="avatar avatar-xs" style={{ background: m.color, color: inkOn(m.color) }} aria-hidden="true">
+                  {m.name.slice(0, 1).toUpperCase()}
+                </span>
+                {m.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <form className="chat-form" onSubmit={send}>
-        {reactions && (
+        {reactions && can.react && (
           <button
             type="button"
             className="btn btn-ghost btn-icon chat-react-btn"
@@ -199,12 +292,32 @@ export function Chat({
         </label>
         <input
           id="chat-input"
+          ref={inputRef}
           className="input"
           autoComplete="off"
           maxLength={500}
-          placeholder={t.chatPlaceholder}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
+          placeholder={placeholder}
+          disabled={chatOff}
+          value={chatOff ? '' : text}
+          role="combobox"
+          aria-expanded={suggestions.length > 0}
+          aria-autocomplete="list"
+          onChange={(e) => {
+            setText(e.target.value)
+            setQuery(mentionQuery(e.target.value, e.target.selectionStart ?? e.target.value.length))
+            setActive(0)
+          }}
+          onKeyDown={(e) => {
+            if (!suggestions.length) return
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault()
+              setActive((a) => (a + (e.key === 'ArrowDown' ? 1 : suggestions.length - 1)) % suggestions.length)
+            } else if (e.key === 'Enter' || e.key === 'Tab') {
+              e.preventDefault()
+              pick(suggestions[Math.min(active, suggestions.length - 1)])
+            } else if (e.key === 'Escape') setQuery(null)
+          }}
+          onBlur={() => setQuery(null)}
         />
         <button
           className="btn btn-primary btn-icon"
@@ -212,7 +325,7 @@ export function Chat({
           aria-label={t.send}
           data-tip={t.send}
           data-tip-up
-          disabled={!text.trim()}
+          disabled={chatOff || !text.trim()}
         >
           <IconSend />
         </button>

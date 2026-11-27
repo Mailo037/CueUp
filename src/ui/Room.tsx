@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { t } from '../copy'
 import { normalizeCode } from '../lib/code'
-import { mediaFromQuery, pageJoinUrl, roomPath, roomUrl } from '../lib/links'
+import { hostFromQuery, mediaFromQuery, pageJoinUrl, roomPath, roomUrl } from '../lib/links'
 import { mediaLabel, parseMedia, type Media } from '../lib/media'
 import { native } from '../lib/native'
-import { KEYS, load, save } from '../lib/storage'
+import { KEYS, load, loadName, save, saveName, updateName } from '../lib/storage'
 import { timecode } from '../lib/time'
 import { COLORS, type Party, type Snapshot } from '../sync/party'
 import { Chat } from './Chat'
 import { DesignPicker } from './DesignPicker'
+import { DeniedToast, HostSettings, SecretCode } from './Host'
 import { IconCheck, IconCopy, IconExternal, IconLeave, IconShare, IconSwap } from './Icons'
 import { inkOn } from './ink'
 import { Logo } from './Logo'
@@ -19,7 +20,7 @@ import { linkProps, navigate } from './router'
 import { useParty, useSnapshot, type Me } from './useParty'
 
 function loadMe(): Me | null {
-  const name = load(KEYS.name)
+  const name = loadName()
   if (!name) return null
   return { name, color: myColor() }
 }
@@ -37,7 +38,19 @@ export function Room({ rawCode, search }: { rawCode: string; search: string }) {
   const code = normalizeCode(rawCode)
   const [initial] = useState(() => mediaFromQuery(search))
   const [me, setMe] = useState<Me | null>(loadMe)
-  const { party, failed } = useParty(code ?? '', code ? me : null, initial)
+  // ?new=1: you just started this party somewhere else (the extension) and become its host.
+  const [host] = useState(() => {
+    const q = new URLSearchParams(search)
+    const create = q.has('new')
+    if (create) {
+      // Don't keep it in the address bar, where someone could copy it.
+      q.delete('new')
+      const rest = q.toString()
+      history.replaceState(null, '', location.pathname + (rest ? '?' + rest : ''))
+    }
+    return { link: hostFromQuery(search), create }
+  })
+  const { party, failed } = useParty(code ?? '', code ? me : null, initial, host)
   const snap = useSnapshot(party)
 
   if (!code) return <Message text={t.badRoom} />
@@ -46,13 +59,14 @@ export function Room({ rawCode, search }: { rawCode: string; search: string }) {
       <NameGate
         code={code}
         media={initial?.media ?? null}
-        onDone={(name) => {
-          save(KEYS.name, name)
+        onDone={(name, remember) => {
+          saveName(name, remember)
           setMe({ name, color: myColor() })
         }}
       />
     )
   if (failed) return <Message text={t.connectFailed} />
+  if (snap?.removed) return <Message text={snap.removed === 'banned' ? t.banned : t.kicked} />
 
   return (
     <div className="page room">
@@ -60,7 +74,8 @@ export function Room({ rawCode, search }: { rawCode: string; search: string }) {
         <Logo />
         <Ticket code={code} />
         <div className="topbar-end">
-          {snap && <ShareButtons code={code} media={snap.state.media} />}
+          {snap && <ShareButtons code={code} media={snap.state.media} fp={snap.host.fp} />}
+          {party && snap?.host.me && <HostSettings party={party} snap={snap} />}
           <DesignPicker />
           <button type="button" className="btn btn-ghost btn-icon" aria-label={t.leave} data-tip={t.leave} onClick={() => navigate('/')}>
             <IconLeave />
@@ -68,7 +83,7 @@ export function Room({ rawCode, search }: { rawCode: string; search: string }) {
         </div>
       </header>
       {party && snap ? (
-        <RoomBody party={party} snap={snap} code={code} onRename={(n) => save(KEYS.name, n)} />
+        <RoomBody party={party} snap={snap} code={code} onRename={updateName} />
       ) : (
         <main className="room-main">
           <p className="loading">{t.connecting}</p>
@@ -85,9 +100,9 @@ function RoomBody({ party, snap, code, onRename }: { party: Party; snap: Snapsho
 
   // Keep the address bar pointing at the current video, so copying it always works.
   useEffect(() => {
-    const path = roomPath(code, media)
+    const path = roomPath(code, media, 0, snap.host.fp)
     if (location.pathname + location.search !== path) history.replaceState(null, '', path)
-  }, [code, media])
+  }, [code, media, snap.host.fp])
 
   const others = snap.members.length - 1
 
@@ -99,7 +114,7 @@ function RoomBody({ party, snap, code, onRename }: { party: Party; snap: Snapsho
             <div className="empty">
               <h1 className="display empty-title">{t.noVideoTitle}</h1>
               <p>{t.noVideoBody}</p>
-              <ChangeVideo party={party} onDone={() => {}} autoFocus />
+              {snap.can.media ? <ChangeVideo party={party} onDone={() => {}} autoFocus /> : <p className="note">{t.denied.media}</p>}
             </div>
           </div>
         ) : media.kind === 'page' ? (
@@ -113,7 +128,7 @@ function RoomBody({ party, snap, code, onRename }: { party: Party; snap: Snapsho
             <Status party={party} snap={snap} />
             {media && <p className="now-playing">{mediaLabel(media)}</p>}
           </div>
-          {media && <ReactionBar party={party} />}
+          {media && snap.can.react && <ReactionBar party={party} />}
           <button
             type="button"
             className="faces-btn"
@@ -128,7 +143,7 @@ function RoomBody({ party, snap, code, onRename }: { party: Party; snap: Snapsho
             ))}
             {snap.members.length > 3 && <span className="faces-more">+{snap.members.length - 3}</span>}
           </button>
-          {media && (
+          {media && snap.can.media && (
             <button
               type="button"
               className="btn btn-ghost btn-sm change-btn"
@@ -141,13 +156,14 @@ function RoomBody({ party, snap, code, onRename }: { party: Party; snap: Snapsho
             </button>
           )}
         </div>
-        {changing && media && <ChangeVideo party={party} onDone={() => setChanging(false)} autoFocus />}
+        {changing && media && snap.can.media && <ChangeVideo party={party} onDone={() => setChanging(false)} autoFocus />}
+        <DeniedToast denied={snap.denied} />
       </section>
 
       <aside className={peopleOpen ? 'side people-open' : 'side'}>
-        {others === 0 && snap.status !== 'connecting' && <Invite code={code} media={media} />}
-        <People party={party} members={snap.members} onRename={onRename} />
-        <Chat party={party} feed={snap.feed} selfId={snap.selfId} reactions={!!media} />
+        {others === 0 && snap.status !== 'connecting' && <Invite code={code} media={media} fp={snap.host.fp} />}
+        <People party={party} members={snap.members} policy={snap.policy} isHost={snap.host.me} onRename={onRename} />
+        <Chat party={party} snap={snap} reactions={!!media} />
       </aside>
     </main>
   )
@@ -177,9 +193,11 @@ function Status({ party, snap }: { party: Party; snap: Snapshot }) {
 
 function Ticket({ code }: { code: string }) {
   return (
-    <div className="ticket" aria-label={`${t.code} ${code}`}>
-      <span className="ticket-label">{t.code}</span>
-      <span className="ticket-code">{code}</span>
+    <div className="ticket">
+      <span className="ticket-label" aria-hidden="true">
+        {t.code}
+      </span>
+      <SecretCode code={code} />
     </div>
   )
 }
@@ -213,8 +231,8 @@ function useCopy(text: string) {
   }
 }
 
-function ShareButtons({ code, media }: { code: string; media: Media | null }) {
-  const url = roomUrl(location.origin, code, media)
+function ShareButtons({ code, media, fp }: { code: string; media: Media | null; fp: string | null }) {
+  const url = roomUrl(location.origin, code, media, fp)
   const { copied, copy } = useCopy(url)
   const canShare = !!native || typeof navigator.share === 'function'
   const share = () => {
@@ -244,8 +262,8 @@ function ShareButtons({ code, media }: { code: string; media: Media | null }) {
   )
 }
 
-function Invite({ code, media }: { code: string; media: Media | null }) {
-  const url = roomUrl(location.origin, code, media)
+function Invite({ code, media, fp }: { code: string; media: Media | null; fp: string | null }) {
+  const url = roomUrl(location.origin, code, media, fp)
   const { copied, copy } = useCopy(url)
   const input = useRef<HTMLInputElement>(null)
   return (
@@ -331,12 +349,13 @@ function PageParty({ media, code }: { media: Extract<Media, { kind: 'page' }>; c
   )
 }
 
-function NameGate({ code, media, onDone }: { code: string; media: Media | null; onDone: (name: string) => void }) {
+function NameGate({ code, media, onDone }: { code: string; media: Media | null; onDone: (name: string, remember: boolean) => void }) {
   const [name, setName] = useState('')
+  const [remember, setRemember] = useState(true)
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const n = name.replace(/\s+/g, ' ').trim().slice(0, 24)
-    if (n) onDone(n)
+    if (n) onDone(n, remember)
   }
   return (
     <div className="page gate">
@@ -364,6 +383,10 @@ function NameGate({ code, media, onDone }: { code: string; media: Media | null; 
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
+          <label className="check">
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+            <span>{t.rememberName}</span>
+          </label>
           <button className="btn btn-primary btn-block" type="submit" disabled={!name.trim()}>
             {t.join}
           </button>

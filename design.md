@@ -127,6 +127,21 @@ Alle Texte stehen in `src/copy.ts`, auf Deutsch und Englisch.
 - Jedes Feld hat ein Label (sichtbar oder `sr-only`).
 - Icon-Knöpfe haben `aria-label`. Der Chat ist `aria-live="polite"`.
 
+## Host und Regeln
+
+Wer die Party startet, ist **Host** (Krone neben dem Namen). Nur der Host sieht:
+
+- **Party-Einstellungen** (Regler-Icon oben): Häkchen für „Schreiben im Chat“, „Abspielen und pausieren“, „Spulen und Tempo ändern“, „Video wechseln“, „Reaktionen schicken“. Alles ist am Anfang an.
+- **Menü pro Person** („…“ neben dem Namen): dieselben Häkchen nur für diese Person, dazu „Aus der Party entfernen“ und „Sperren“. Oben im Menü steht die ID der Person.
+
+Für alle anderen gilt:
+
+- Was nicht erlaubt ist, wird nicht versteckt, sondern gesperrt und erklärt: Das Chatfeld ist grau mit „Der Chat ist aus“. Pausiert jemand trotzdem im Player, springt das Video zurück, und oben im Video erscheint kurz „Nur der Host darf gerade abspielen und pausieren.“
+- Regeländerungen stehen als leise Zeile mit Schild-Icon im Chat.
+- Jede Person hat eine **ID** aus 8 Zeichen (Geist Mono, grau). Die eigene steht unter der Liste, die der anderen sieht nur der Host.
+- Der **Party-Code** oben ist verschwommen, bis man draufklickt (Auge-Icon), damit er nicht im Stream oder auf Screenshots landet.
+- **@Erwähnen:** `@` im Chat öffnet eine Liste der Leute. Erwähnte Namen sind leicht grün hinterlegt, und wer erwähnt wird, sieht die Nachricht mit grünem Rand links.
+
 ## Raum am Handy
 
 Bis 960 px Breite sieht der Raum aus wie eine Stream-App (Twitch, YouTube Live). Die Seite scrollt nicht, alles passt auf einen Bildschirm:

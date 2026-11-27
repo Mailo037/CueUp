@@ -128,3 +128,54 @@ export const IconSmile = ({ size }: P) => (
     <path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01" />
   </svg>
 )
+export const IconSliders = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+    <circle cx="16" cy="7" r="2" />
+    <circle cx="10" cy="17" r="2" />
+  </svg>
+)
+export const IconMore = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="M6 12h.01M12 12h.01M18 12h.01" strokeWidth={3} />
+  </svg>
+)
+export const IconEye = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+)
+export const IconEyeOff = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="M10.6 5.6A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.4 3.2M6.6 6.6C3.9 8.4 2.5 12 2.5 12S6 18.5 12 18.5a9 9 0 0 0 5.4-1.7M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" />
+  </svg>
+)
+export const IconShield = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="M12 3 5 6v5c0 4.4 3 8.2 7 10 4-1.8 7-5.6 7-10V6z" />
+  </svg>
+)
+export const IconCrown = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="m3 8 4.5 4L12 5l4.5 7L21 8l-2 11H5z" />
+  </svg>
+)
+export const IconUserX = ({ size }: P) => (
+  <svg {...base(size)}>
+    <circle cx="9" cy="8" r="4" />
+    <path d="M2 21a7 7 0 0 1 14 0M17 8l4 4M21 8l-4 4" />
+  </svg>
+)
+export const IconBan = ({ size }: P) => (
+  <svg {...base(size)}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="m5.6 5.6 12.8 12.8" />
+  </svg>
+)
+export const IconAt = ({ size }: P) => (
+  <svg {...base(size)}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" />
+  </svg>
+)

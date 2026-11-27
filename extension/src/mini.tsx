@@ -15,6 +15,7 @@ import { applyDesign } from '../../src/ui/design'
 import { IconCheck, IconCopy } from '../../src/ui/Icons'
 import { inkOn } from '../../src/ui/ink'
 import { Mark } from '../../src/ui/Logo'
+import { SecretCode } from '../../src/ui/Host'
 import { ReactionBar, Reactions } from '../../src/ui/Reactions'
 import { useSnapshot } from '../../src/ui/useParty'
 import { MINI_PORT } from './bridge'
@@ -92,14 +93,14 @@ function Card() {
     const id = setInterval(() => force((n) => n + 1), 500)
     return () => clearInterval(id)
   }, [])
-  const url = roomUrl(WEB, s.code, { kind: 'page', url: s.url, host: s.host })
+  const url = roomUrl(WEB, s.code, { kind: 'page', url: s.url, host: s.host }, snap.host.fp)
   const label = snap.status === 'connecting' ? t.connecting : snap.status === 'alone' ? t.alone : t.inRoom(snap.members.length)
 
   return (
     <div className="mini">
       <header className="mini-head" {...drag}>
         <Mark size={22} />
-        <span className="mini-code">{s.code}</span>
+        <SecretCode code={s.code} className="mini-code" />
         <div className="mini-actions">
           <button
             type="button"
@@ -161,8 +162,9 @@ function Card() {
         </div>
         {st.flags.blocked && <p className="sp-notice sp-notice-strong">{t.ext.blocked}</p>}
         {!st.flags.hasVideo && <p className="sp-notice">{t.ext.waitingVideo}</p>}
-        <Chat compact party={link.party} feed={snap.feed} selfId={snap.selfId} />
-        <ReactionBar party={link.party} />
+        {snap.removed && <p className="sp-notice sp-notice-error">{snap.removed === 'banned' ? t.banned : t.kicked}</p>}
+        <Chat compact party={link.party} snap={snap} />
+        {snap.can.react && <ReactionBar party={link.party} />}
       </div>
       <Reactions party={link.party} />
     </div>
