@@ -1,5 +1,21 @@
 # Versionen
 
+## v1.2.0
+
+**Playlist**
+- Unter dem Video gibt es jetzt eine gemeinsame Playlist für den Raum.
+- Videos per Link hinzufügen, per Klick direkt abspielen, umsortieren (ziehen oder Pfeile) und wieder entfernen.
+- Läuft ein Video zu Ende, startet automatisch das nächste aus der Playlist.
+- YouTube-Videos zeigen automatisch Titel und Vorschaubild.
+- Am Handy lässt sich die Playlist über das Playlist-Symbol in der Video-Leiste aufklappen.
+- Wenn der Host das Recht „Video wechseln“ ausschaltet, ist auch die Playlist für andere gesperrt.
+
+**Layout und Größe anpassen**
+- Neues Layout-Menü oben rechts: Chat rechts (Standard), Chat links, Chat unten (mit Chat und Playlist nebeneinander) oder Nur Video.
+- Beim Wechsel des Layouts läuft das Video ohne Unterbrechung weiter.
+- Die Trennlinie zwischen Video, Chat und Playlist lässt sich mit der Maus, per Touch oder Tastatur verschieben. Ein Doppelklick oder „Größe zurücksetzen“ stellt die Standardgröße wieder her.
+- Layout und gewählte Größen werden im Browser gespeichert.
+
 ## v1.1.0
 
 **Host-Rechte**

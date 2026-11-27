@@ -5,6 +5,7 @@
 //   mini window (iframe on page)  ──MINI_PORT───▶  offscreen document
 //
 // The party lives in the offscreen document, so it keeps going when the side panel is closed.
+import type { Media } from '../../src/lib/media'
 import type { Perm, Reaction, Snapshot } from '../../src/sync/party'
 
 export const VIDEO_PORT = 'cueup-video'
@@ -70,5 +71,10 @@ export type FromUi =
   | { t: 'unban' }
   | { t: 'react'; e: string }
   | { t: 'name'; name: string }
+  | { t: 'pl-add'; media: Media; start?: number; title?: string }
+  | { t: 'pl-del'; id: string }
+  | { t: 'pl-move'; id: string; toIndex: number }
+  | { t: 'pl-play'; id: string }
+  | { t: 'pl-next' }
   | { t: 'mini'; mode: MiniMode }
   | { t: 'panel'; windowId: number }

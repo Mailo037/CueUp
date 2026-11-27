@@ -149,6 +149,16 @@ function onUi(port: Port, m: FromUi) {
     case 'name':
       if (session) session = { ...session, me: { ...session.me, name: m.name } }
       return party?.setName(m.name)
+    case 'pl-add':
+      return void party?.addToPlaylist(m.media, m.start, m.title)
+    case 'pl-del':
+      return void party?.removeFromPlaylist(m.id)
+    case 'pl-move':
+      return void party?.movePlaylistItem(m.id, m.toIndex)
+    case 'pl-play':
+      return void party?.playFromPlaylist(m.id)
+    case 'pl-next':
+      return void party?.playNext()
     case 'mini':
       mini = m.mode
       toUis({ t: 'mini', mode: mini })

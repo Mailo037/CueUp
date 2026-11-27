@@ -1,7 +1,8 @@
 // The side panel and the mini window don't run the party themselves.
 // They connect to the offscreen document and show what it sends.
 import { useSyncExternalStore } from 'react'
-import type { PartyLike, Perm, Reaction, Snapshot } from '../../src/sync/party'
+import type { Media } from '../../src/lib/media'
+import type { PartyLike, Perm, PlaylistItem, Reaction, Snapshot } from '../../src/sync/party'
 import { NO_FLAGS, type Flags, type FromUi, type MiniMode, type Session, type ToUi } from './bridge'
 
 /** Looks like a Party to the UI components, but every action is sent to the offscreen document. */
@@ -37,6 +38,26 @@ export class RemoteParty implements PartyLike {
   }
   chat(text: string, men?: string[]) {
     this.post({ t: 'chat', text, men })
+  }
+  addToPlaylist(media: Media, start?: number, title?: string): PlaylistItem | null {
+    this.post({ t: 'pl-add', media, start, title })
+    return null
+  }
+  removeFromPlaylist(id: string): boolean {
+    this.post({ t: 'pl-del', id })
+    return true
+  }
+  movePlaylistItem(id: string, toIndex: number): boolean {
+    this.post({ t: 'pl-move', id, toIndex })
+    return true
+  }
+  playFromPlaylist(id: string): boolean {
+    this.post({ t: 'pl-play', id })
+    return true
+  }
+  playNext(): boolean {
+    this.post({ t: 'pl-next' })
+    return true
   }
   setAllow(perm: Perm, on: boolean) {
     this.post({ t: 'allow', perm, on })

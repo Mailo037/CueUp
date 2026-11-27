@@ -206,4 +206,37 @@ describe('Host rules', () => {
     const msg = b.getSnapshot().feed.find((f) => f.type === 'chat')
     expect(msg && msg.type === 'chat' ? msg.mentions : null).toEqual(['b'])
   })
+
+  it('enforces media permission on playlist edits', async () => {
+    const hub = new Hub()
+    const host = join(hub, 'h', 'Lena', { host: await hostKey() })
+    const guest = join(hub, 'g', 'Tom')
+    const yt2 = { kind: 'youtube' as const, id: '9bZkp7q19f0', url: 'https://www.youtube.com/watch?v=9bZkp7q19f0' }
+    await settle()
+
+    const item = host.addToPlaylist(yt2, 0)
+    host.setAllow('media', false)
+    await settle()
+    expect(item).not.toBeNull()
+    expect(guest.getSnapshot().playlist).toHaveLength(1)
+    expect(guest.addToPlaylist(yt, 0)).toBeNull()
+    expect(guest.removeFromPlaylist(item!.id)).toBe(false)
+    expect(guest.playFromPlaylist(item!.id)).toBe(false)
+    expect(guest.getSnapshot().denied?.perm).toBe('media')
+
+    // Even a raw client pushing a playlist edit is ignored.
+    const raw = hub.connect('x')
+    await settle()
+    raw.send({ t: 'hi', name: 'Max', color: '#3E9BF0', dev: 'MAXXXXXX' })
+    await settle()
+    raw.send({ t: 'pl', act: 'pl-del', items: [], rev: 99, by: 'x' })
+    await settle()
+    expect(host.getSnapshot().playlist).toHaveLength(1)
+    expect(guest.getSnapshot().playlist).toHaveLength(1)
+
+    // The host can still remove it.
+    expect(host.removeFromPlaylist(item!.id)).toBe(true)
+    await settle()
+    expect(guest.getSnapshot().playlist).toHaveLength(0)
+  })
 })
