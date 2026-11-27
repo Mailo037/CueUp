@@ -127,6 +127,18 @@ Alle Texte stehen in `src/copy.ts`, auf Deutsch und Englisch.
 - Jedes Feld hat ein Label (sichtbar oder `sr-only`).
 - Icon-Knöpfe haben `aria-label`. Der Chat ist `aria-live="polite"`.
 
+## Raum am Handy
+
+Bis 960 px Breite sieht der Raum aus wie eine Stream-App (Twitch, YouTube Live). Die Seite scrollt nicht, alles passt auf einen Bildschirm:
+
+1. **Kopfzeile:** Logo, Code, Icon-Knöpfe.
+2. **Video** über die ganze Breite, ohne Rand und ohne runde Ecken.
+3. **Info-Leiste**, eine Zeile: Status und Zeit, darunter der Videoname. Rechts die Gesichter der Leute (antippen zeigt die Liste und „Namen ändern“) und „Anderes Video“ als Icon.
+4. **Chat** füllt den Rest. Keine Karte drumherum, nur Linien als Trenner. Die Nachrichten sind etwas kleiner als am Computer.
+5. **Eingabe** ganz unten: Smiley-Knopf (öffnet die Emoji-Reaktionen über der Eingabe), Feld, Senden.
+
+Wenn man allein ist, steht über dem Chat eine schmale Zeile „Lad jemanden ein“ mit Knopf. Liegt das Handy quer, stehen Video und Chat nebeneinander.
+
 ## Erweiterung
 
 - **Seitenleiste** (wie bei Claude oder ChatGPT): Start, Party, Chat. Kopfzeile mit Icon-Knöpfen: Link kopieren, Mini-Fenster, Verlassen.

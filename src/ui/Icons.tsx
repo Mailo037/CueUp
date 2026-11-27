@@ -122,3 +122,9 @@ export const IconCheckCircle = ({ size }: P) => (
     <path d="m8 12 3 3 5-6" />
   </svg>
 )
+export const IconSmile = ({ size }: P) => (
+  <svg {...base(size)}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01" />
+  </svg>
+)

@@ -963,6 +963,49 @@ a {
   margin-left: auto;
   margin-right: -0.9em;
 }
+/* Title + status. On wide screens the two just sit in the bar; on phones they stack (see the phone block). */
+.stage-info {
+  display: contents;
+}
+.stage-bar .now-playing {
+  order: 10;
+  flex-basis: 100%;
+}
+/* Phone-only controls */
+.faces-btn,
+.chat-react-btn {
+  display: none;
+}
+.faces-btn {
+  align-items: center;
+  flex-shrink: 0;
+  padding: 4px;
+  margin: -4px 0;
+  border: 0;
+  border-radius: var(--radius-btn);
+  background: none;
+  color: var(--fg);
+  cursor: pointer;
+}
+.faces-btn .avatar {
+  margin-left: -6px;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.faces-btn .avatar:first-child {
+  margin-left: 0;
+}
+.faces-more {
+  margin-left: 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.faces-btn[aria-expanded='true'] {
+  background: var(--surface-2);
+}
+.react-tray .reaction-bar {
+  justify-content: space-between;
+}
 .status {
   display: inline-flex;
   align-items: center;
@@ -1694,6 +1737,226 @@ a {
   }
   .start {
     padding: 16px;
+  }
+}
+
+/* ---------- Room on phones: video on top, a slim info bar, chat fills the rest (like a stream app) ---------- */
+@media (max-width: 960px) {
+  .page.room {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    padding: 0;
+  }
+  .page.room > .topbar {
+    flex-shrink: 0;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 8px
+      max(16px, env(safe-area-inset-left, 0px));
+  }
+  .page.room .room-main {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0;
+    align-items: stretch;
+  }
+  .page.room .stage {
+    flex-shrink: 0;
+    gap: 0;
+  }
+  .page.room .screen {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    transform: none;
+  }
+  .page.room .screen-empty {
+    min-height: 0;
+    border-bottom: var(--bw) solid var(--line);
+  }
+  .page.room .stage-bar {
+    flex-wrap: nowrap;
+    gap: 12px;
+    padding: 8px 16px;
+    border-bottom: var(--bw) solid var(--line);
+  }
+  .page.room .stage-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .page.room .stage-bar .now-playing {
+    order: 0;
+    font-size: 0.8125rem;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow-wrap: normal;
+  }
+  .page.room .stage-bar .reaction-bar {
+    display: none;
+  }
+  .page.room .faces-btn {
+    display: inline-flex;
+  }
+  .page.room .stage-bar > .change-btn {
+    width: var(--control-h-sm);
+    padding: 0;
+    margin: 0 -8px 0 0;
+  }
+  .page.room .change-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .page.room .change {
+    padding: 12px 16px;
+    border-bottom: var(--bw) solid var(--line);
+  }
+  .page.room .change .field-row {
+    flex-direction: row;
+  }
+  .page.room .change .field-row .input {
+    flex: 1;
+  }
+
+  .page.room .side {
+    position: static;
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    gap: 0;
+  }
+  .page.room .people {
+    display: none;
+  }
+  .page.room .people-open .people {
+    display: block;
+    flex-shrink: 0;
+    max-height: 40dvh;
+    overflow-y: auto;
+    padding: 12px 16px;
+    border-bottom: var(--bw) solid var(--line);
+  }
+  .page.room .people .side-title {
+    display: none;
+  }
+  .page.room .people .link-btn,
+  .page.room .people .rename {
+    margin-top: 12px;
+  }
+  .page.room .invite {
+    flex-shrink: 0;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 16px;
+    border: 0;
+    border-bottom: var(--bw) solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+    transform: none;
+  }
+  .page.room .invite-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .page.room .invite p,
+  .page.room .invite .input {
+    display: none;
+  }
+  .page.room .invite .field-row {
+    flex-direction: row;
+  }
+
+  .page.room .chat {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+  .page.room .chat > .side-title {
+    display: none;
+  }
+  .page.room .feed-wrap {
+    min-height: 0;
+  }
+  .page.room .feed {
+    padding: 12px 16px;
+    gap: 12px;
+  }
+  /* Denser chat, so more messages fit under the video */
+  .page.room .grp {
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .page.room .grp-self {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .page.room .grp .avatar-xs {
+    width: 24px;
+    height: 24px;
+    font-size: 0.6875rem;
+  }
+  .page.room .bubble {
+    padding: 6px 10px;
+    font-size: 0.9375rem;
+    line-height: 1.4;
+  }
+  .page.room .react-tray {
+    padding: 8px 16px 0;
+    border-top: var(--bw) solid var(--line);
+  }
+  .page.room .chat-form {
+    margin: 0;
+    padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px));
+    border-top: var(--bw) solid var(--line);
+  }
+  .page.room .react-tray + .chat-form {
+    border-top: 0;
+  }
+  .page.room .chat-react-btn {
+    display: inline-flex;
+    margin-right: -4px;
+  }
+}
+
+/* Phone turned sideways: video left, chat right */
+@media (max-width: 960px) and (orientation: landscape) and (max-height: 600px) {
+  .page.room > .topbar {
+    padding-block: calc(4px + env(safe-area-inset-top, 0px)) 4px;
+  }
+  .page.room .room-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 38%);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .page.room .stage {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .page.room .screen {
+    flex: 1;
+    min-height: 0;
+    aspect-ratio: auto;
+  }
+  .page.room .side {
+    min-height: 0;
+    border-left: var(--bw) solid var(--line);
   }
 }
 

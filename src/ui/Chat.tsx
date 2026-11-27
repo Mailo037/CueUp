@@ -1,7 +1,20 @@
 import { useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { t } from '../copy'
 import type { FeedEvent, FeedItem, PartyLike } from '../sync/party'
-import { IconArrowDown, IconChat, IconFilm, IconGauge, IconJump, IconPause, IconPlay, IconSend, IconUserMinus, IconUserPlus } from './Icons'
+import {
+  IconArrowDown,
+  IconChat,
+  IconFilm,
+  IconGauge,
+  IconJump,
+  IconPause,
+  IconPlay,
+  IconSend,
+  IconSmile,
+  IconUserMinus,
+  IconUserPlus,
+} from './Icons'
+import { ReactionBar } from './Reactions'
 import { inkOn } from './ink'
 
 type ChatMsg = Extract<FeedItem, { type: 'chat' }>
@@ -45,8 +58,22 @@ const clock = (ts: number) => {
   }
 }
 
-export function Chat({ party, feed, selfId, compact }: { party: PartyLike; feed: FeedItem[]; selfId: string; compact?: boolean }) {
+/** `reactions` adds an emoji button next to the input (shown on phones, where the bar under the video is hidden). */
+export function Chat({
+  party,
+  feed,
+  selfId,
+  compact,
+  reactions,
+}: {
+  party: PartyLike
+  feed: FeedItem[]
+  selfId: string
+  compact?: boolean
+  reactions?: boolean
+}) {
   const [text, setText] = useState('')
+  const [tray, setTray] = useState(false)
   const [unread, setUnread] = useState(0)
   const listRef = useRef<HTMLOListElement>(null)
   const stick = useRef(true)
@@ -62,6 +89,16 @@ export function Chat({ party, feed, selfId, compact }: { party: PartyLike; feed:
     if (stick.current) el.scrollTop = el.scrollHeight
     else if (added) setUnread((n) => n + added)
   }, [feed, selfId])
+
+  useLayoutEffect(() => {
+    const el = listRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   const toBottom = () => {
     const el = listRef.current
@@ -140,7 +177,23 @@ export function Chat({ party, feed, selfId, compact }: { party: PartyLike; feed:
           </button>
         )}
       </div>
+      {reactions && tray && (
+        <div className="react-tray">
+          <ReactionBar party={party} />
+        </div>
+      )}
       <form className="chat-form" onSubmit={send}>
+        {reactions && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon chat-react-btn"
+            aria-label={t.react}
+            aria-expanded={tray}
+            onClick={() => setTray((o) => !o)}
+          >
+            <IconSmile />
+          </button>
+        )}
         <label htmlFor="chat-input" className="sr-only">
           {t.chatPlaceholder}
         </label>
@@ -153,7 +206,14 @@ export function Chat({ party, feed, selfId, compact }: { party: PartyLike; feed:
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
-        <button className="btn btn-primary btn-icon" type="submit" aria-label={t.send} data-tip={t.send} data-tip-up disabled={!text.trim()}>
+        <button
+          className="btn btn-primary btn-icon"
+          type="submit"
+          aria-label={t.send}
+          data-tip={t.send}
+          data-tip-up
+          disabled={!text.trim()}
+        >
           <IconSend />
         </button>
       </form>

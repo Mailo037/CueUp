@@ -10,6 +10,7 @@ import { COLORS, type Party, type Snapshot } from '../sync/party'
 import { Chat } from './Chat'
 import { DesignPicker } from './DesignPicker'
 import { IconCheck, IconCopy, IconExternal, IconLeave, IconShare, IconSwap } from './Icons'
+import { inkOn } from './ink'
 import { Logo } from './Logo'
 import { People } from './People'
 import { Player } from './Player'
@@ -80,6 +81,7 @@ export function Room({ rawCode, search }: { rawCode: string; search: string }) {
 function RoomBody({ party, snap, code, onRename }: { party: Party; snap: Snapshot; code: string; onRename: (n: string) => void }) {
   const media = snap.state.media
   const [changing, setChanging] = useState(false)
+  const [peopleOpen, setPeopleOpen] = useState(false)
 
   // Keep the address bar pointing at the current video, so copying it always works.
   useEffect(() => {
@@ -107,23 +109,45 @@ function RoomBody({ party, snap, code, onRename }: { party: Party; snap: Snapsho
         )}
 
         <div className="stage-bar">
-          <Status party={party} snap={snap} />
+          <div className="stage-info">
+            <Status party={party} snap={snap} />
+            {media && <p className="now-playing">{mediaLabel(media)}</p>}
+          </div>
           {media && <ReactionBar party={party} />}
+          <button
+            type="button"
+            className="faces-btn"
+            aria-label={t.people}
+            aria-expanded={peopleOpen}
+            onClick={() => setPeopleOpen((o) => !o)}
+          >
+            {snap.members.slice(0, 3).map((m) => (
+              <span key={m.id} className="avatar avatar-xs" style={{ background: m.color, color: inkOn(m.color) }} aria-hidden="true">
+                {m.name.slice(0, 1).toUpperCase()}
+              </span>
+            ))}
+            {snap.members.length > 3 && <span className="faces-more">+{snap.members.length - 3}</span>}
+          </button>
           {media && (
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setChanging((c) => !c)} aria-expanded={changing}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm change-btn"
+              aria-label={t.changeVideo}
+              aria-expanded={changing}
+              onClick={() => setChanging((c) => !c)}
+            >
               <IconSwap size={16} />
-              {t.changeVideo}
+              <span className="change-label">{t.changeVideo}</span>
             </button>
           )}
         </div>
         {changing && media && <ChangeVideo party={party} onDone={() => setChanging(false)} autoFocus />}
-        {media && <p className="now-playing">{mediaLabel(media)}</p>}
       </section>
 
-      <aside className="side">
+      <aside className={peopleOpen ? 'side people-open' : 'side'}>
         {others === 0 && snap.status !== 'connecting' && <Invite code={code} media={media} />}
         <People party={party} members={snap.members} onRename={onRename} />
-        <Chat party={party} feed={snap.feed} selfId={snap.selfId} />
+        <Chat party={party} feed={snap.feed} selfId={snap.selfId} reactions={!!media} />
       </aside>
     </main>
   )
