@@ -1,7 +1,7 @@
 {
   "name": "cueup",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,8 @@
     "build:ext": "node scripts/build-extension.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "version:set": "node scripts/version.mjs"
   },
   "dependencies": {
     "@fontsource-variable/big-shoulders-display": "5.3.0",

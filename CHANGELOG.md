@@ -1,5 +1,22 @@
 # Versionen
 
+## v1.1.0
+
+**Host-Rechte**
+- Wer die Party startet, ist Host (Krone neben dem Namen).
+- Der Host stellt ein, was die anderen dürfen: schreiben, abspielen und pausieren, spulen, das Video wechseln, Reaktionen. Am Anfang ist alles erlaubt.
+- Der Host kann einzelnen Leuten Rechte wegnehmen, sie aus der Party entfernen oder sperren.
+- Wer etwas nicht darf, sieht kurz warum („Nur der Host darf gerade abspielen und pausieren“), und das Video springt zurück.
+- Gesperrt wird das Gerät (feste ID aus 8 Zeichen) und, wenn möglich, die Internet-Adresse. Das gilt auch nach dem Neuladen.
+
+**Chat**
+- Leute mit `@` erwähnen: Es erscheint eine Liste, und wer erwähnt wird, sieht die Nachricht grün hervorgehoben.
+
+**Sonst neu**
+- Der Party-Code oben ist verschwommen, bis man draufklickt. Gut, wenn der Bildschirm im Stream ist.
+- Beim Namen eingeben kann man wählen, ob er fürs nächste Mal gespeichert wird.
+- Neue Bilder in der README, Anleitungen zum Bauen und Veröffentlichen, automatische Prüfungen bei jedem Push.
+
 ## v1.0.0
 
 Die erste fertige Version. Live auf https://cueup-app.vercel.app

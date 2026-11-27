@@ -32,8 +32,14 @@ Alle Regeln für Farben, Schrift, Bausteine, Bewegung und Texte stehen in [desig
 | ![Klar](docs/designs/klar.webp) | ![Kino](docs/designs/kino.webp) | ![Pop](docs/designs/pop.webp) |
 
 - **Klar** (Standard): ruhig und schlicht. Grau, schwarz, ein grüner Punkt für „synchron“. Folgt dem hellen oder dunklen Modus vom Gerät.
-- **Kino**: dunkel, warmes Bernstein wie eine Kino-Leuchtreklame, hohe schmale Großbuchstaben, der Code sieht aus wie eine Kinokarte.
+- **Kino**: dunkel, warmes Bernstein wie eine Kino-Leuchtreklame, hohe schmale Schrift, der Code sieht aus wie eine Kinokarte.
 - **Pop**: hell und laut. Lila Papier, schwarze Rahmen, harte Schatten, Tomatenrot und Gelb.
+
+### Am Handy
+
+Wie eine Stream-App: Video oben, eine schmale Leiste, der Chat füllt den Rest. Kein Scrollen, kein leerer Platz.
+
+![CueUp am Handy in Klar, Klar dunkel, Kino und Pop](docs/designs/phones.webp)
 
 ### Klar in Bewegung
 
@@ -57,6 +63,8 @@ Wer eine Party startet, ist der **Host**. Der Host kann:
 - einstellen, was die anderen dürfen: schreiben, abspielen und pausieren, spulen, das Video wechseln, Reaktionen schicken (am Anfang ist alles erlaubt)
 - einzelnen Leuten Rechte wegnehmen
 - Leute aus der Party entfernen oder sperren
+
+![Host: Party-Einstellungen, Menü pro Person und was Gäste sehen](docs/designs/host.webp)
 
 Jedes Gerät bekommt eine feste **ID aus 8 Zeichen**. Gesperrt wird diese ID, nicht der Name, und wenn möglich auch die Internet-Adresse (nur als Prüfsumme, niemand sieht sie).
 
@@ -140,11 +148,11 @@ Dafür braucht man das Android SDK (`ANDROID_HOME` oder `android/local.propertie
 
 ## Neue Version veröffentlichen
 
-1. Version in `package.json` erhöhen (die Erweiterung übernimmt sie), bei App-Änderungen auch `versionCode` und `versionName` in `android/app/build.gradle.kts`.
-2. In `CHANGELOG.md` einen Abschnitt `## vX.Y.Z` schreiben.
-3. Auf `main` pushen.
+```bash
+npm run version:set -- 1.2.0
+```
 
-GitHub sieht die neue Versionsnummer, baut die Erweiterung und legt das Release `vX.Y.Z` mit APK und ZIP an (`.github/workflows/release.yml`). Gibt es die Version schon, passiert nichts.
+Dann in `CHANGELOG.md` aufschreiben, was neu ist, und auf `main` pushen. GitHub legt das Release mit APK und Erweiterung selbst an, Vercel stellt die Seite live. Alle Schritte: [docs/RELEASING.md](docs/RELEASING.md). Selbst bauen: [docs/BUILDING.md](docs/BUILDING.md).
 
 ## Lokal entwickeln
 

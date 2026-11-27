@@ -1,6 +1,9 @@
 # When main gets a new version number in package.json, GitHub creates the release vX.Y.Z
 # with the Android app and the browser extension. Notes come from "## vX.Y.Z" in CHANGELOG.md.
 # Pushing the same version again does nothing. It can also be started by hand (Actions tab).
+#
+# The APK: if the signing key is stored as repository secrets (see docs/RELEASING.md),
+# it is built and signed here. Otherwise the signed APK in public/cueup.apk is used.
 name: Release
 
 on:
@@ -22,14 +25,25 @@ jobs:
       - name: Is this version new?
         id: v
         run: |
-          tag="v$(node -p "require('./package.json').version")"
+          version="$(node -p "require('./package.json').version")"
+          tag="v$version"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           if gh release view "$tag" > /dev/null 2>&1; then
             echo "Release $tag exists already, nothing to do."
             echo "new=false" >> "$GITHUB_OUTPUT"
           else
             echo "new=true" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Versions match
+        if: steps.v.outputs.new == 'true'
+        run: |
+          app="$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
+          if [ "$app" != "${{ steps.v.outputs.version }}" ]; then
+            echo "::warning::Android versionName is $app, package.json is ${{ steps.v.outputs.version }}. Run npm run version:set."
+          fi
+          grep -q "^## ${{ steps.v.outputs.tag }}$" CHANGELOG.md || echo "::warning::CHANGELOG.md has no section ## ${{ steps.v.outputs.tag }}"
 
       - if: steps.v.outputs.new == 'true'
         uses: actions/setup-node@v4
@@ -41,23 +55,60 @@ jobs:
         run: npm ci
 
       - if: steps.v.outputs.new == 'true'
-        run: npm test
+        run: |
+          npm run typecheck
+          npm test
 
       - if: steps.v.outputs.new == 'true'
         run: npm run build
         env:
           CUEUP_WEB_URL: https://cueup-app.vercel.app
 
+      - name: Sign the APK here (only with the key in secrets)
+        id: apk
+        if: steps.v.outputs.new == 'true'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "No signing key in secrets, using public/cueup.apk."
+            echo "built=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$KEYSTORE" | base64 -d > android/release.jks
+          printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/keystore.properties
+          echo "built=true" >> "$GITHUB_OUTPUT"
+
+      - if: steps.apk.outputs.built == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - if: steps.apk.outputs.built == 'true'
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+
       - if: steps.v.outputs.new == 'true'
         name: Collect files and notes
         env:
           TAG: ${{ steps.v.outputs.tag }}
+          BUILT: ${{ steps.apk.outputs.built }}
         run: |
           mkdir out
           cp dist/cueup-extension.zip "out/CueUp-Erweiterung-$TAG.zip"
-          cp public/cueup.apk "out/CueUp-$TAG.apk"
+          if [ "$BUILT" = "true" ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk "out/CueUp-$TAG.apk"
+          else
+            cp public/cueup.apk "out/CueUp-$TAG.apk"
+          fi
+          (cd out && sha256sum * > SHA256SUMS.txt)
           awk -v tag="$TAG" '/^## /{p = ($2 == tag); next} p' CHANGELOG.md > notes.md
           test -s notes.md || echo "CueUp $TAG" > notes.md
+          rm -f android/release.jks android/keystore.properties
 
       - if: steps.v.outputs.new == 'true'
         name: Create release
