@@ -39,8 +39,15 @@ const de = {
   ],
   appTitle: 'Aufs Handy',
   appBody:
-    'Öffne CueUp im Handy-Browser und wähle „Zum Startbildschirm“. Danach kannst du Videos direkt aus der YouTube-App an CueUp teilen.',
-  appInstall: 'App installieren',
+    'Lade die Android-App oder öffne CueUp im Handy-Browser und wähle „Zum Startbildschirm“. Danach kannst du Videos direkt aus der YouTube-App an CueUp teilen.',
+  appInstall: 'Zum Startbildschirm',
+  appApk: 'Android-App laden',
+  appHow: 'So installierst du die Android-App',
+  appSteps: [
+    'APK-Datei auf dem Handy öffnen.',
+    'Wenn Android fragt: Installieren aus dieser Quelle erlauben.',
+    'Auf „Installieren“ tippen.',
+  ],
   footer: 'CueUp verbindet eure Geräte direkt miteinander. Es gibt keine Konten und keinen Server, der eure Chats speichert.',
 
   gateTitle: 'Wie sollen dich die anderen sehen?',
@@ -169,8 +176,15 @@ const en: Copy = {
   ],
   appTitle: 'On your phone',
   appBody:
-    'Open CueUp in your phone browser and choose "Add to Home Screen". Then you can share videos from the YouTube app straight to CueUp.',
-  appInstall: 'Install app',
+    'Get the Android app, or open CueUp in your phone browser and choose "Add to Home Screen". Then you can share videos from the YouTube app straight to CueUp.',
+  appInstall: 'Add to Home Screen',
+  appApk: 'Get the Android app',
+  appHow: 'How to install the Android app',
+  appSteps: [
+    'Open the APK file on your phone.',
+    'If Android asks, allow installs from this source.',
+    'Tap "Install".',
+  ],
   footer: 'CueUp connects your devices directly. There are no accounts and no server that stores your chats.',
 
   gateTitle: 'What should others call you?',

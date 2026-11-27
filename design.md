@@ -42,9 +42,16 @@ Dunkel folgt automatisch der Geräte-Einstellung. Grün ist die einzige Akzentfa
 
 ## Abstände und Radien
 
-- Seitenrand mindestens 16 px, auch am Handy.
+- Seitenrand mindestens 16 px, auch am Handy. Seitenleiste ebenfalls 16 px.
+- Abstände nur in diesen Stufen: **4, 8, 12, 16, 24 px** (größere Abschnitte 32 px und mehr).
+  - 4 px: innerhalb einer Gruppe (Sprechblasen einer Person, Emoji-Knöpfe)
+  - 8 px: Label zu Feld, Feld zu Knopf in einer Reihe, Icon zu Text
+  - 12 px: Titel zu Inhalt in einer Karte, Teile einer Leiste
+  - 16 px: Innenabstand kleiner Karten (Start, Einladen, Chat), Abstand zwischen Karten, zwischen Nachrichten-Gruppen
+  - 24 px: Innenabstand großer Karten (Name eingeben, Erweiterung/App)
 - Abstände zwischen Elementen über `gap`, nicht über einzelne Margins.
-- Radien: Karten 14 px, Felder 10 px, Knöpfe 10 px, Sprechblasen 14 px mit einer 6-px-Ecke zur Person hin, Mini-Fenster 18 px.
+- Radien: Karten 14 px, Felder 10 px, Knöpfe 10 px, Hinweise 10 px, Tooltips 8 px, Sprechblasen 14 px mit einer 6-px-Ecke zur Person hin, Mini-Fenster 18 px.
+- Liegt eine Karte in einer anderen, hat die innere kleinere Ecken (Chat im Mini-Fenster: 12 px in 18 px).
 
 ## Größen
 

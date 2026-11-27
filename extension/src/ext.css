@@ -67,13 +67,13 @@ body {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 18px 16px 16px;
+  gap: 16px;
+  padding: 16px;
   overflow-y: auto;
 }
 .sp-start {
   gap: 16px;
-  padding-top: 26px;
+  padding-top: 24px;
 }
 .sp-title {
   font-size: clamp(1.9rem, 9vw, 2.4rem);
@@ -127,7 +127,7 @@ body {
   gap: 10px;
   color: var(--muted);
   font-size: 0.8rem;
-  margin: 4px 0 14px;
+  margin: 4px 0 16px;
 }
 .sp-or::before,
 .sp-or::after {
@@ -137,7 +137,7 @@ body {
   background: var(--line);
 }
 .sp-foot {
-  padding: 12px 14px 16px;
+  padding: 12px 16px 16px;
   font-size: 0.85rem;
   flex-shrink: 0;
 }
@@ -167,7 +167,7 @@ body {
   background: var(--surface-2);
   border: var(--bw) solid var(--line);
   border-radius: var(--radius-sm);
-  padding: 10px 12px;
+  padding: 12px;
 }
 .sp-notice-strong {
   color: var(--fg);
@@ -230,7 +230,7 @@ body {
 .sp-foot-party {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   border-top: var(--bw) solid var(--line);
   color: var(--muted);
   font-size: 0.8125rem;
@@ -302,13 +302,15 @@ html.in-mini body {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 10px 12px 12px;
+  gap: 12px;
+  padding: 12px;
 }
+/* Smaller corners than the 18 px window around it, so the corners nest */
 .mini .chat {
   flex: 1;
   min-height: 0;
-  padding: 10px;
+  padding: 12px;
+  border-radius: 12px;
 }
 .mini .feed-wrap {
   min-height: 0;

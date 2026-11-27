@@ -8,6 +8,7 @@ import { DesignPicker } from './DesignPicker'
 import { IconCheckCircle, IconPhone, IconPuzzle } from './Icons'
 import { Logo } from './Logo'
 import { navigate } from './router'
+import { inApp } from '../lib/native'
 import { promptInstall, useInstallable } from './install'
 
 export function Home() {
@@ -148,38 +149,55 @@ export function Home() {
           </ol>
         </section>
 
-        <section className="extras">
-          <article className="extra card">
-            <span className="extra-icon" aria-hidden="true">
-              <IconPuzzle size={22} />
-            </span>
-            <h2 className="extra-title">{t.extTitle}</h2>
-            <p>{t.extBody}</p>
-            <a className="btn btn-secondary" href="/cueup-extension.zip" download>
-              {t.extDownload}
-            </a>
-            <details className="how">
-              <summary>{t.extHow}</summary>
-              <ol>
-                {t.extSteps.map((s) => (
-                  <li key={s}>{s}</li>
-                ))}
-              </ol>
-            </details>
-          </article>
-          <article className="extra card">
-            <span className="extra-icon" aria-hidden="true">
-              <IconPhone size={22} />
-            </span>
-            <h2 className="extra-title">{t.appTitle}</h2>
-            <p>{t.appBody}</p>
-            {installable && (
-              <button className="btn btn-secondary" type="button" onClick={promptInstall}>
-                {t.appInstall}
-              </button>
-            )}
-          </article>
-        </section>
+        {!inApp && (
+          <section className="extras">
+            <article className="extra card">
+              <span className="extra-icon" aria-hidden="true">
+                <IconPuzzle size={22} />
+              </span>
+              <h2 className="extra-title">{t.extTitle}</h2>
+              <p>{t.extBody}</p>
+              <div className="extra-actions">
+                <a className="btn btn-secondary" href="/cueup-extension.zip" download>
+                  {t.extDownload}
+                </a>
+              </div>
+              <details className="how">
+                <summary>{t.extHow}</summary>
+                <ol>
+                  {t.extSteps.map((s) => (
+                    <li key={s}>{s}</li>
+                  ))}
+                </ol>
+              </details>
+            </article>
+            <article className="extra card">
+              <span className="extra-icon" aria-hidden="true">
+                <IconPhone size={22} />
+              </span>
+              <h2 className="extra-title">{t.appTitle}</h2>
+              <p>{t.appBody}</p>
+              <div className="extra-actions">
+                <a className="btn btn-secondary" href="/cueup.apk" download>
+                  {t.appApk}
+                </a>
+                {installable && (
+                  <button className="btn btn-ghost" type="button" onClick={promptInstall}>
+                    {t.appInstall}
+                  </button>
+                )}
+              </div>
+              <details className="how">
+                <summary>{t.appHow}</summary>
+                <ol>
+                  {t.appSteps.map((s) => (
+                    <li key={s}>{s}</li>
+                  ))}
+                </ol>
+              </details>
+            </article>
+          </section>
+        )}
       </main>
 
       <footer className="footer">

@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.cueup",
+      "sha256_cert_fingerprints": ["00:4E:3F:CF:E4:2B:77:71:F5:9C:B0:EE:F9:9F:37:43:10:01:AF:16:CA:C4:C1:AB:AF:E4:CC:55:90:3D:32:82"]
+    }
+  }
+]

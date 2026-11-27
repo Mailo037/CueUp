@@ -3,6 +3,7 @@ import { t } from '../copy'
 import { normalizeCode } from '../lib/code'
 import { mediaFromQuery, pageJoinUrl, roomPath, roomUrl } from '../lib/links'
 import { mediaLabel, parseMedia, type Media } from '../lib/media'
+import { native } from '../lib/native'
 import { KEYS, load, save } from '../lib/storage'
 import { timecode } from '../lib/time'
 import { COLORS, type Party, type Snapshot } from '../sync/party'
@@ -160,6 +161,10 @@ function Ticket({ code }: { code: string }) {
 }
 
 async function copyText(text: string): Promise<boolean> {
+  if (native) {
+    native.copy(text)
+    return true
+  }
   try {
     await navigator.clipboard.writeText(text)
     return true
@@ -187,7 +192,11 @@ function useCopy(text: string) {
 function ShareButtons({ code, media }: { code: string; media: Media | null }) {
   const url = roomUrl(location.origin, code, media)
   const { copied, copy } = useCopy(url)
-  const canShare = typeof navigator.share === 'function'
+  const canShare = !!native || typeof navigator.share === 'function'
+  const share = () => {
+    if (native) native.share('CueUp', t.shareText, url)
+    else navigator.share({ title: 'CueUp', text: t.shareText, url }).catch(() => {})
+  }
   return (
     <>
       <button
@@ -203,13 +212,7 @@ function ShareButtons({ code, media }: { code: string; media: Media | null }) {
         </span>
       </button>
       {canShare && (
-        <button
-          type="button"
-          className="btn btn-ghost btn-icon"
-          aria-label={t.share}
-          data-tip={t.share}
-          onClick={() => navigator.share({ title: 'CueUp', text: t.shareText, url }).catch(() => {})}
-        >
+        <button type="button" className="btn btn-ghost btn-icon" aria-label={t.share} data-tip={t.share} onClick={share}>
           <IconShare />
         </button>
       )}
