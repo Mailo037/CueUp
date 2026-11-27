@@ -1,0 +1,120 @@
+# CueUp Design
+
+So sieht CueUp aus und so fühlt es sich an. Wer etwas Neues baut, liest das hier zuerst.
+Standard-Design ist **Klar**. Kino und Pop sind andere Werte für dieselben Bausteine.
+
+## Grundregeln
+
+1. **Schlicht.** Eine Sache pro Bereich. Nichts schmückt nur. Das Video ist das Wichtigste auf jeder Seite.
+2. **Keine Großbuchstaben-Texte.** Nie `text-transform: uppercase`, auch nicht bei Labels, Titeln oder Hinweisen. Ausnahmen sind nur Daten, die so geschrieben werden: der Party-Code (`K7QX4M`) und der erste Buchstabe im Avatar.
+3. **Keine Pillen.** Nichts bekommt `border-radius: 999px`, weder Knöpfe noch Etiketten, Chips oder Hinweise. Rund (50 %) sind nur Avatare, Status-Punkte, Emoji-Knöpfe und das Mini-Fenster als Kreis. Alles andere hat normale Ecken (siehe Radien).
+4. **Icon oder Text, je nachdem was klarer ist.**
+   - Nur Icon, wenn das Icon allein eindeutig ist: Link kopieren, Teilen, Design, Verlassen, Senden, Mini-Fenster, Seitenleiste, Verkleinern, Emoji-Reaktionen. Jedes Icon-Knöpfchen hat `aria-label` und einen kleinen Tooltip (`data-tip`).
+   - Icon mit Text, wenn das Icon allein nicht reicht: „Anderes Video“, „Neue Nachrichten“, „Zum Tab“.
+   - Nur Text bei Hauptaktionen: „Party starten“, „Beitreten“, „Mitschauen“.
+5. **Rückmeldung sofort.** Jede Aktion zeigt, dass sie geklappt hat: Kopieren wird zum Haken mit „Kopiert“, Status-Texte wechseln weich, neue Nachrichten blenden ein.
+6. **Bewegung hilft beim Verstehen, nicht beim Angeben.** Siehe Bewegung.
+
+## Farben (Klar)
+
+Alle Farben sind Tokens in `src/styles/app.css`. Komponenten benutzen nur Tokens, nie feste Farbwerte.
+
+| Token | Hell | Dunkel | Wofür |
+|---|---|---|---|
+| `--bg` | `#F6F7F9` | `#0B0D10` | Seitenhintergrund |
+| `--surface` | `#FFFFFF` | `#121519` | Karten, Chat, Eingaben |
+| `--surface-2` | `#F0F2F5` | `#1A1E24` | Sprechblasen anderer, Hinweise, Hover |
+| `--line` | `#E2E5EA` | `#262B34` | Linien, Rahmen |
+| `--fg` | `#0D1117` | `#ECEFF3` | Text, Hauptknöpfe, eigene Sprechblasen |
+| `--muted` | `#5B6574` | `#9AA4B2` | Nebentexte, Ereignisse im Chat |
+| `--ok` | `#0E9F6E` | `#34D399` | „synchron“, Live-Punkt, erkannter Link |
+| `--hot` | `#E5484D` | `#E5484D` | Fehler, Zähler für neue Nachrichten |
+
+Dunkel folgt automatisch der Geräte-Einstellung. Grün ist die einzige Akzentfarbe und bedeutet immer „läuft, alles synchron“.
+
+## Schrift
+
+- **Geist** für alles, **Geist Mono** für Code und Zeitangaben (`0:37`, `14:56`, `K7QX4M`).
+- Größen: Startseiten-Titel `--fs-hero` (40–68 px), Abschnittstitel `--fs-title` (26–34 px), Text 16 px, Nebentext 13–14 px.
+- Titel: Gewicht 650, enger Buchstabenabstand (`-0.035em`), `text-wrap: balance`.
+- Labels über Feldern: 14 px, Gewicht 600, normale Schreibweise („Video-Link“, „Dein Name“).
+- Eingabefelder immer mindestens 16 px, sonst zoomt das iPhone hinein.
+
+## Abstände und Radien
+
+- Seitenrand mindestens 16 px, auch am Handy.
+- Abstände zwischen Elementen über `gap`, nicht über einzelne Margins.
+- Radien: Karten 14 px, Felder 10 px, Knöpfe 10 px, Sprechblasen 14 px mit einer 6-px-Ecke zur Person hin, Mini-Fenster 18 px.
+- Schatten nur für Dinge, die schweben: Video, Menüs, Mini-Fenster. Klar benutzt sonst Linien statt Schatten.
+
+## Bausteine
+
+| Baustein | Regel |
+|---|---|
+| Knopf, Haupt | `btn btn-primary`: Hintergrund `--fg`, Text `--bg`. Einer pro Bereich. |
+| Knopf, Neben | `btn btn-secondary`: Fläche `--surface-2`, Linie `--line`. |
+| Knopf, leise | `btn btn-ghost`: ohne Fläche, für Icon-Knöpfe in Kopfzeilen. |
+| Icon-Knopf | `btn-icon` + `aria-label` + `data-tip="…"`. |
+| Code | `ticket`: „Code“ klein und grau, daneben der Code in Mono. |
+| Status | Punkt + Text („Verbinde …“, „Noch niemand da“, „3 im Raum“) + Zeit in Mono. |
+| Leute | Nebeneinander: Avatar + Name, bei dir „(du)“. Darunter „Deinen Namen ändern“ als Textlink. |
+| Chat | Nachrichten einer Person kurz hintereinander bilden eine Gruppe mit Avatar, Name und Uhrzeit. Eigene Nachrichten rechts in `--fg`, andere links in `--surface-2`. Play, Pause, Springen, Beitreten stehen als leise Zeile mit Icon in der Mitte. Wer hochscrollt, bekommt „Neue Nachrichten“ statt Springen. |
+| Hinweis | `sp-notice`: Fläche `--surface-2`, Linie, 14 px Text. Fehler in `--hot`. |
+| Reaktionen | Emoji fliegen über dem Video hoch, darunter der Name als weißer Text mit Schatten, ohne Kasten. |
+
+## Bewegung
+
+Alles kommt aus einer leichten Unschärfe scharf ins Bild, wie eine Kamera, die scharf stellt.
+Die Animationen stehen am Ende von `src/styles/app.css` unter „Klar in motion“.
+
+| Name | Was passiert | Dauer | Wo |
+|---|---|---|---|
+| `k-focus` | Blur 12 px → 0, 10 px nach oben, ausblenden → einblenden | 0,6–0,9 s | Seitenteile, Startseiten-Titel Wort für Wort |
+| `k-focus-sm` | Blur 6 px, 5 px nach oben | 0,45 s | Chat-Nachrichten, Leute, Hinweise |
+| `k-pop` | Blur 8 px, Größe 96 % → 100 % | 0,3–0,8 s | Menüs, Karten, Mini-Fenster |
+| `k-swap` | Blur 4 px → 0 | 0,35 s | Text oder Icon, das sich ändert (Kopiert, Status) |
+| `k-ring` | Ring um den Live-Punkt | 2,4 s, Schleife | Status „im Raum“ |
+| View Transition | alte Seite verschwimmt, neue wird scharf | 0,26 s / 0,5 s | Seitenwechsel |
+
+Regeln:
+
+- Kurve: `cubic-bezier(0.16, 1, 0.3, 1)` (schnell los, weich aus).
+- Nur beim Erscheinen animieren, nie beim Verschwinden warten lassen.
+- `animation-fill-mode: backwards`, damit danach kein Filter am Element bleibt.
+- Blur höchstens 12 px und nur auf kleinen bis mittleren Flächen.
+- Knöpfe: beim Drüberfahren 1 px hoch, beim Klicken auf 97 % drücken.
+- Bei „Bewegung reduzieren“ gibt es keine Animation. Alles steht im Block `@media (prefers-reduced-motion: no-preference)`.
+
+## Texte
+
+Alle Texte stehen in `src/copy.ts`, auf Deutsch und Englisch.
+
+- Du-Form, kurze Sätze, normale Wörter. „Link kopieren“, nicht „URL in Zwischenablage übernehmen“.
+- Knöpfe sagen, was passiert: „Party starten“, „Beitreten“, „Mitschauen“.
+- Fehler sagen, was los ist und was man tun kann: „Diesen Link können wir nicht abspielen. Nimm einen YouTube-Link oder …“
+- Leere Bereiche erklären sich: „Noch keine Nachrichten. Schreib was, alle im Raum sehen es sofort.“
+- Keine Floskeln, keine Ausrufezeichen-Ketten, keine Gedankenstrich-Einschübe, kein „nicht X, sondern Y“.
+- Keine Großbuchstaben-Wörter zur Betonung.
+
+## Barrierefreiheit
+
+- Kontrast mindestens 4,5 : 1 für Text. Namen im Chat stehen deshalb in `--fg`, die Farbe der Person zeigt der Avatar.
+- Sichtbarer Fokus-Rahmen in `--focus` auf allem, was man anklicken kann.
+- Jedes Feld hat ein Label (sichtbar oder `sr-only`).
+- Icon-Knöpfe haben `aria-label`. Der Chat ist `aria-live="polite"`.
+
+## Erweiterung
+
+- **Seitenleiste** (wie bei Claude oder ChatGPT): Start, Party, Chat. Kopfzeile mit Icon-Knöpfen: Link kopieren, Mini-Fenster, Verlassen.
+- **Mini-Fenster** auf der Seite: als runder Knopf (60 px) mit Zähler für neue Nachrichten, aufgeklappt als Karte (340 × 480 px). Verschiebbar, bleibt im Vollbild sichtbar. Der Wechsel zwischen Knopf und Karte ist eine weiche Formänderung (0,45 s).
+- Die Party läuft unabhängig von beiden weiter. Seitenleiste und Mini-Fenster zeigen sie nur an.
+
+## Checkliste für neue Bildschirme
+
+- [ ] Nur Tokens, keine festen Farben
+- [ ] Kein `uppercase`, keine Pillen
+- [ ] Icon-Knöpfe mit `aria-label` und `data-tip`
+- [ ] Funktioniert bei 390 px Breite und im dunklen Modus
+- [ ] Leerer Zustand, Lade-Zustand und Fehler haben einen Text
+- [ ] Erscheinen mit `k-focus` oder `k-pop`, nichts bleibt unscharf
+- [ ] Texte in `src/copy.ts`, beide Sprachen

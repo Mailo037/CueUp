@@ -2,7 +2,8 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { resolve } from 'node:path'
 
-// Builds the side panel page. The content script and the background worker are built
+// Builds the extension pages: side panel, mini window and the hidden party host.
+// The content script and the background worker are built
 // separately with esbuild, because they can't load ES module chunks.
 export default defineConfig({
   root: import.meta.dirname,
@@ -20,6 +21,8 @@ export default defineConfig({
     rollupOptions: {
       input: {
         sidepanel: resolve(import.meta.dirname, 'sidepanel.html'),
+        offscreen: resolve(import.meta.dirname, 'offscreen.html'),
+        mini: resolve(import.meta.dirname, 'mini.html'),
       },
     },
   },

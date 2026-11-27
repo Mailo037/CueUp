@@ -23,6 +23,7 @@ Deshalb braucht CueUp **keinen eigenen Server** und läuft als einfache statisch
 ## Drei Designs
 
 In der App oben rechts umschaltbar. Die Wahl wird im Browser gespeichert. Standard ist **Klar**.
+Alle Regeln für Farben, Schrift, Bausteine, Bewegung und Texte stehen in [design.md](design.md).
 
 | Klar | Kino | Pop |
 |---|---|---|
@@ -77,13 +78,22 @@ Dort Namen eintragen und **Party auf dieser Seite starten**. Die Seitenleiste ze
 Gäste öffnen den Link, gehen auf dieselbe Seite, klicken auf das CueUp-Symbol und dann auf **Beitreten**.
 Auf YouTube kann die Erweiterung das Video auch direkt in CueUp öffnen. Dann brauchen Gäste keine Erweiterung.
 
+**Die Seitenleiste muss nicht offen bleiben.** Die Party läuft im Hintergrund der Erweiterung weiter.
+Ist die Seitenleiste zu, sitzt unten rechts auf der Seite ein kleiner runder Knopf mit der Zahl neuer Nachrichten.
+Ein Klick macht daraus ein **Mini-Fenster** mit Chat und Reaktionen. Man kann es verschieben, und es bleibt auch im Vollbild sichtbar.
+In der Seitenleiste lässt sich das Mini-Fenster ausschalten.
+
 ![Seitenleiste neben einer Video-Seite](docs/designs/extension.webp)
+
+![Mini-Fenster auf einer Video-Seite](docs/designs/mini.webp)
 
 Berechtigungen:
 
 - `sidePanel`: die Seitenleiste.
 - `tabs`: sehen, auf welcher Seite du bist (zum Beispiel YouTube).
 - `activeTab`, `scripting`: das Video steuern, nachdem du auf das Symbol geklickt hast.
+- `offscreen`: hält die Party im Hintergrund verbunden, wenn die Seitenleiste zu ist.
+- `storage`: merkt sich, wo du das Mini-Fenster hingeschoben hast.
 - Zugriff auf eine Website fragt CueUp erst, wenn du dort eine Party startest oder beitrittst, und nur für diese Website. Damit findet CueUp das Video auch nach dem Neuladen oder bei der nächsten Folge wieder.
 
 ## Lokal entwickeln
@@ -108,7 +118,12 @@ src/player/html5.ts       normale Videodateien und HLS
 src/ui/                   Seiten und Bausteine der Web-App
 src/styles/app.css        alle Styles, die drei Designs sind nur andere Werte
 src/copy.ts               alle Texte (Deutsch und Englisch)
-extension/                Browser-Erweiterung (Seitenleiste, Hintergrund-Skript, Content-Script)
+extension/src/offscreen.ts   hält die Party im Hintergrund, auch ohne offene Seitenleiste
+extension/src/sidepanel.tsx  Seitenleiste
+extension/src/mini.tsx       Mini-Fenster auf der Seite
+extension/src/content.ts     steuert das Video auf der Seite
+extension/src/background.ts  öffnet die Seitenleiste, hängt CueUp nach dem Neuladen wieder an
+design.md                    Design-Regeln
 ```
 
 ## Grenzen
@@ -117,4 +132,5 @@ extension/                Browser-Erweiterung (Seitenleiste, Hintergrund-Skript,
 - Seiten mit Kopierschutz (z. B. Netflix) mögen es teils nicht, wenn man von außen vorspult. Play und Pause gehen.
 - In manchen Netzen (Firma, Uni, einige Mobilfunknetze) klappt die direkte Verbindung nur mit TURN-Server.
 - Eine Party lebt, solange jemand drin ist. Danach startet sie mit demselben Link einfach neu.
-- Erweiterung: Die Party läuft, solange die Seitenleiste offen ist. Im Vollbild zeigt Chrome keine Seitenleiste, der Sync läuft aber weiter.
+- Erweiterung: Im Vollbild zeigt Chrome keine Seitenleiste. Das Mini-Fenster bleibt dort sichtbar.
+- Erweiterung: Eine Party gleichzeitig. Wer eine neue startet, verlässt die alte.

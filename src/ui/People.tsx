@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { t } from '../copy'
-import type { Member, Party } from '../sync/party'
+import type { Member, PartyLike } from '../sync/party'
 
-export function People({ party, members, onRename }: { party: Party; members: Member[]; onRename: (n: string) => void }) {
+/** Everyone in the room, side by side. Your own name can be changed below the list. */
+export function People({ party, members, onRename }: { party: PartyLike; members: Member[]; onRename: (n: string) => void }) {
   const [editing, setEditing] = useState(false)
   const self = members.find((m) => m.self)
   const [name, setName] = useState(self?.name ?? '')
@@ -26,39 +27,36 @@ export function People({ party, members, onRename }: { party: Party; members: Me
             <span className="avatar" style={{ background: m.color }} aria-hidden="true">
               {m.name.slice(0, 1).toUpperCase()}
             </span>
-            {m.self && editing ? (
-              <form className="rename" onSubmit={save}>
-                <label htmlFor="rename" className="sr-only">
-                  {t.gateLabel}
-                </label>
-                <input id="rename" className="input input-sm" value={name} maxLength={24} autoFocus onChange={(e) => setName(e.target.value)} />
-                <button className="btn btn-secondary btn-sm" type="submit">
-                  {t.save}
-                </button>
-              </form>
-            ) : (
-              <>
-                <span className="person-name">{m.name}</span>
-                {m.self && (
-                  <>
-                    <span className="tag">{t.you}</span>
-                    <button
-                      type="button"
-                      className="link-btn"
-                      onClick={() => {
-                        setName(m.name)
-                        setEditing(true)
-                      }}
-                    >
-                      {t.rename}
-                    </button>
-                  </>
-                )}
-              </>
-            )}
+            <span className="person-name">{m.name}</span>
+            {m.self && <span className="tag">({t.you})</span>}
           </li>
         ))}
       </ul>
+      {editing ? (
+        <form className="rename" onSubmit={save}>
+          <label htmlFor="rename" className="sr-only">
+            {t.gateLabel}
+          </label>
+          <input id="rename" className="input input-sm" value={name} maxLength={24} autoFocus onChange={(e) => setName(e.target.value)} />
+          <button className="btn btn-secondary btn-sm" type="submit">
+            {t.save}
+          </button>
+          <button className="btn btn-ghost btn-sm" type="button" onClick={() => setEditing(false)}>
+            {t.cancel}
+          </button>
+        </form>
+      ) : (
+        <button
+          type="button"
+          className="link-btn"
+          onClick={() => {
+            setName(self?.name ?? '')
+            setEditing(true)
+          }}
+        >
+          {t.rename}
+        </button>
+      )}
     </section>
   )
 }

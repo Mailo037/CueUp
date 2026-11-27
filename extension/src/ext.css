@@ -78,16 +78,12 @@ body {
   font-size: clamp(1.9rem, 9vw, 2.4rem);
 }
 .sp-site {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 8px;
-  align-self: flex-start;
   max-width: 100%;
-  padding: 6px 12px 6px 8px;
-  border: var(--bw) solid var(--line);
-  border-radius: 99px;
-  background: var(--surface);
-  font-size: 0.85rem;
+  margin-top: -6px;
+  font-size: 0.875rem;
   color: var(--muted);
 }
 .sp-site span {
@@ -104,7 +100,6 @@ body {
   height: 8px;
   border-radius: 50%;
   background: var(--muted);
-  margin-left: 4px;
 }
 .sp-field,
 .sp-join {
@@ -225,4 +220,172 @@ body {
 /* The live bar above already says how many people are here. */
 .sp-party .people .side-title {
   display: none;
+}
+
+/* Party footer: what happens when you close the panel */
+.sp-foot-party {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: var(--bw) solid var(--line);
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--fg);
+}
+.check input {
+  margin: 2px 0 0;
+  accent-color: var(--fg);
+  flex-shrink: 0;
+}
+
+/* ---------------------------------------------------------------- the mini window on the page */
+html.in-mini,
+html.in-mini body {
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+.mini {
+  position: relative;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-art), var(--bg);
+  color: var(--fg);
+  border: var(--bw) solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+}
+.mini-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border-bottom: var(--bw) solid var(--line);
+  background: var(--surface);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  flex-shrink: 0;
+}
+.mini-head:active {
+  cursor: grabbing;
+}
+.mini-code {
+  font: 700 0.85rem/1 var(--font-mono);
+  letter-spacing: 0.08em;
+}
+.mini-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+.mini-actions [data-tip]::before {
+  right: -4px;
+}
+.mini-body-inner {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 12px;
+}
+.mini .chat {
+  flex: 1;
+  min-height: 0;
+  padding: 10px;
+}
+.mini .feed-wrap {
+  min-height: 0;
+}
+.mini .reaction-bar {
+  justify-content: space-between;
+}
+.mini .reaction-btn {
+  width: 32px;
+  height: 32px;
+  font-size: 1rem;
+}
+.mini-bar {
+  width: 100%;
+  font-size: 0.8125rem;
+}
+.mini-faces {
+  display: flex;
+  margin-left: 4px;
+}
+.mini-faces .avatar {
+  width: 22px;
+  height: 22px;
+  font-size: 0.65rem;
+  margin-left: -6px;
+  border: 2px solid var(--bg);
+}
+.mini-faces .avatar:first-child {
+  margin-left: 0;
+}
+.mini-bar .timecode {
+  margin-left: auto;
+}
+.mini-bubble {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--fg);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.mini-bubble:active {
+  cursor: grabbing;
+}
+.mini-live {
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ok);
+  border: 2px solid var(--surface);
+}
+.mini-badge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--hot);
+  color: #fff;
+  font: 700 0.65rem/1 var(--font-body);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-design='klar'] .mini-bubble .mark {
+    transition: transform 0.35s var(--ease);
+  }
+  [data-design='klar'] .mini-bubble:hover .mark {
+    transform: scale(1.08);
+  }
+  [data-design='klar'] .mini {
+    animation: k-pop 0.45s var(--ease) backwards;
+  }
+  [data-design='klar'] .mini-badge {
+    animation: k-pop 0.3s var(--ease) backwards;
+  }
 }

@@ -8,12 +8,12 @@ import { timecode } from '../lib/time'
 import { COLORS, type Party, type Snapshot } from '../sync/party'
 import { Chat } from './Chat'
 import { DesignPicker } from './DesignPicker'
-import { IconCheck, IconCopy, IconExternal, IconShare, IconSwap } from './Icons'
+import { IconCheck, IconCopy, IconExternal, IconLeave, IconShare, IconSwap } from './Icons'
 import { Logo } from './Logo'
 import { People } from './People'
 import { Player } from './Player'
 import { ReactionBar } from './Reactions'
-import { linkProps } from './router'
+import { linkProps, navigate } from './router'
 import { useParty, useSnapshot, type Me } from './useParty'
 
 function loadMe(): Me | null {
@@ -60,6 +60,9 @@ export function Room({ rawCode, search }: { rawCode: string; search: string }) {
         <div className="topbar-end">
           {snap && <ShareButtons code={code} media={snap.state.media} />}
           <DesignPicker />
+          <button type="button" className="btn btn-ghost btn-icon" aria-label={t.leave} data-tip={t.leave} onClick={() => navigate('/')}>
+            <IconLeave />
+          </button>
         </div>
       </header>
       {party && snap ? (
@@ -187,20 +190,27 @@ function ShareButtons({ code, media }: { code: string; media: Media | null }) {
   const canShare = typeof navigator.share === 'function'
   return (
     <>
-      <button type="button" className="btn btn-secondary btn-sm" onClick={() => copy()}>
-        {copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
-        <span className="hide-narrow swap" key={String(copied)}>
-          {copied ? t.copied : t.copyLink}
+      <button
+        type="button"
+        className="btn btn-secondary btn-icon"
+        aria-label={copied ? t.copied : t.copyLink}
+        data-tip={copied ? t.copied : t.copyLink}
+        data-tip-show={copied ? '' : undefined}
+        onClick={() => copy()}
+      >
+        <span className="swap" key={String(copied)}>
+          {copied ? <IconCheck /> : <IconCopy />}
         </span>
       </button>
       {canShare && (
         <button
           type="button"
-          className="btn btn-ghost btn-sm btn-icon"
+          className="btn btn-ghost btn-icon"
           aria-label={t.share}
+          data-tip={t.share}
           onClick={() => navigator.share({ title: 'CueUp', text: t.shareText, url }).catch(() => {})}
         >
-          <IconShare size={16} />
+          <IconShare />
         </button>
       )}
     </>

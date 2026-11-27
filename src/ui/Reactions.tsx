@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { t } from '../copy'
-import { REACTIONS, type Party, type Reaction } from '../sync/party'
+import { REACTIONS, type PartyLike, type Reaction } from '../sync/party'
 
 type Floating = Reaction & { x: number }
 
 /** Emoji that float up over the video. */
-export function Reactions({ party }: { party: Party }) {
+export function Reactions({ party }: { party: PartyLike }) {
   const [items, setItems] = useState<Floating[]>([])
   useEffect(
     () =>
@@ -21,20 +21,18 @@ export function Reactions({ party }: { party: Party }) {
       {items.map((r) => (
         <span key={r.id} className="reaction" style={{ left: r.x + '%' }}>
           <span className="reaction-emoji">{r.emoji}</span>
-          <span className="reaction-name" style={{ background: r.color }}>
-            {r.name}
-          </span>
+          <span className="reaction-name">{r.name}</span>
         </span>
       ))}
     </div>
   )
 }
 
-export function ReactionBar({ party }: { party: Party }) {
+export function ReactionBar({ party }: { party: PartyLike }) {
   return (
     <div className="reaction-bar" role="group" aria-label={t.react}>
       {REACTIONS.map((e) => (
-        <button key={e} type="button" className="reaction-btn" onClick={() => party.react(e)}>
+        <button key={e} type="button" className="reaction-btn" aria-label={`${t.react}: ${e}`} onClick={() => party.react(e)}>
           {e}
         </button>
       ))}

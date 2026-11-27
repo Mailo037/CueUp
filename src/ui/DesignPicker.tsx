@@ -28,11 +28,11 @@ export function DesignPicker() {
         className="btn btn-ghost btn-icon"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={t.design}
+        aria-label={`${t.design}: ${t.designs[design]}`}
+        data-tip={open ? undefined : t.design}
         onClick={() => setOpen((o) => !o)}
       >
         <IconPalette />
-        <span className="picker-current">{t.designs[design]}</span>
       </button>
       {open && (
         <div className="picker-menu" role="menu">

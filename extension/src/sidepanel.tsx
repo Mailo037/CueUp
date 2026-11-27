@@ -1,6 +1,7 @@
 // The CueUp side panel. Opens next to the page when you click the CueUp icon.
 // Before a party: shows what you can do on the current tab.
-// During a party: code, people, chat and reactions, while the video plays on the page.
+// During a party: code, people, chat and reactions. The party itself runs in the
+// offscreen document, so closing the panel doesn't end it.
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import './fonts'
@@ -12,18 +13,18 @@ import { roomPath, roomUrl } from '../../src/lib/links'
 import { youTubeId, type Media } from '../../src/lib/media'
 import { KEYS, load, save } from '../../src/lib/storage'
 import { timecode } from '../../src/lib/time'
-import { SyncController } from '../../src/player/controller'
-import { COLORS, type Party, type Snapshot } from '../../src/sync/party'
+import { COLORS, type PartyLike, type Snapshot } from '../../src/sync/party'
 import { Chat } from '../../src/ui/Chat'
 import { applyDesign } from '../../src/ui/design'
 import { DesignPicker } from '../../src/ui/DesignPicker'
-import { IconCheck, IconCopy } from '../../src/ui/Icons'
+import { IconCheck, IconCopy, IconLeave } from '../../src/ui/Icons'
 import { Mark } from '../../src/ui/Logo'
 import { People } from '../../src/ui/People'
 import { ReactionBar } from '../../src/ui/Reactions'
-import { useParty, useSnapshot, type Me } from '../../src/ui/useParty'
-import { PORT_NAME } from './bridge'
-import { PortPlayer } from './portPlayer'
+import { useSnapshot, type Me } from '../../src/ui/useParty'
+import { PANEL_PORT, type Session } from './bridge'
+import { IconFloat } from './icons'
+import { endParty, Link, useLink } from './remote'
 
 const WEB = (import.meta.env.VITE_CUEUP_WEB as string) || 'http://localhost:5173'
 // `?tab=123` pins the panel to one tab instead of following the active one (used by tests).
@@ -37,7 +38,6 @@ type Mode =
   | { kind: 'youtube'; media: Media }
   | { kind: 'page' }
   | { kind: 'novideo' }
-type Session = { code: string; tabId: number; windowId: number; url: string; host: string; me: Me }
 
 const hostOf = (url: string) => {
   try {
@@ -103,19 +103,25 @@ async function detect(tab: TabInfo): Promise<Mode> {
 
 const inject = (tabId: number) => chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] })
 
+const link = new Link(PANEL_PORT)
+link.open(false).then((ok) => {
+  if (ok) void tellWindow()
+})
+async function tellWindow() {
+  const win = await chrome.windows.getCurrent().catch(() => null)
+  if (win?.id != null) link.post({ t: 'panel', windowId: win.id })
+}
+
 function App() {
   const tab = useCurrentTab()
-  const [session, setSession] = useState<Session | null>(null)
-  return session ? (
-    <PartyView session={session} current={tab} onLeave={() => setSession(null)} />
-  ) : (
-    <Start tab={tab} onStart={setSession} />
-  )
+  const st = useLink(link)
+  if (!st.ready) return null
+  return st.session ? <PartyView session={st.session} current={tab} /> : <Start tab={tab} />
 }
 
 // ---------------------------------------------------------------- before a party
 
-function Start({ tab, onStart }: { tab: TabInfo | null; onStart: (s: Session) => void }) {
+function Start({ tab }: { tab: TabInfo | null }) {
   const [mode, setMode] = useState<Mode>({ kind: 'loading' })
   const [name, setName] = useState(() => load(KEYS.name) ?? '')
   const [nameError, setNameError] = useState(false)
@@ -152,10 +158,16 @@ function Start({ tab, onStart }: { tab: TabInfo | null; onStart: (s: Session) =>
     setError(null)
     // Ask once per site, so the panel can follow the video after reloads and new episodes.
     await chrome.permissions.request({ origins: [new URL(tab.url).origin + '/*'] }).catch(() => false)
+    const session: Session = { code: roomCode, tabId: tab.id, windowId: tab.windowId, url: tab.url.split('#')[0], host: tab.host, me: who }
     try {
+      // The party runs in a hidden extension page, so it survives closing this panel.
+      await link.open(true)
+      await tellWindow()
+      link.post({ t: 'start', session })
+      await chrome.storage.session.set({ party: session })
       await inject(tab.id)
-      onStart({ code: roomCode, tabId: tab.id, windowId: tab.windowId, url: tab.url.split('#')[0], host: tab.host, me: who })
     } catch {
+      endParty(link)
       setError(t.ext.needAccess)
     } finally {
       setBusy(false)
@@ -320,86 +332,44 @@ function Start({ tab, onStart }: { tab: TabInfo | null; onStart: (s: Session) =>
 
 // ---------------------------------------------------------------- during a party
 
-function PartyView({ session, current, onLeave }: { session: Session; current: TabInfo | null; onLeave: () => void }) {
-  const [initial] = useState(() => ({ media: { kind: 'page' as const, url: session.url, host: session.host }, start: 0 }))
-  const { party, failed } = useParty(session.code, session.me, initial)
-  const snap = useSnapshot(party)
-  const [player, setPlayer] = useState<PortPlayer | null>(null)
-  const [hasVideo, setHasVideo] = useState(true)
-  const [tabGone, setTabGone] = useState(false)
-  const [blocked, setBlocked] = useState(false)
-
-  // Talk to the video in the party's tab. Reconnect whenever that page loads again.
-  useEffect(() => {
-    let alive = true
-    let port: chrome.runtime.Port | null = null
-    const connect = async () => {
-      try {
-        await inject(session.tabId)
-      } catch {
-        if (alive) setHasVideo(false)
-        return
-      }
-      if (!alive) return
-      port?.disconnect()
-      const p = chrome.tabs.connect(session.tabId, { name: PORT_NAME, frameId: 0 })
-      port = p
-      const pl = new PortPlayer(p)
-      pl.onPresence = (has) => alive && setHasVideo(has)
-      p.onDisconnect.addListener(() => {
-        void chrome.runtime.lastError
-        if (alive) setPlayer((cur) => (cur === pl ? null : cur))
-      })
-      setPlayer(pl)
-    }
-    void connect()
-    const onUpdated = (id: number, info: chrome.tabs.OnUpdatedInfo) => {
-      if (id === session.tabId && info.status === 'complete') void connect()
-    }
-    const onRemoved = (id: number) => {
-      if (id !== session.tabId) return
-      setTabGone(true)
-      setPlayer(null)
-    }
-    chrome.tabs.onUpdated.addListener(onUpdated)
-    chrome.tabs.onRemoved.addListener(onRemoved)
-    return () => {
-      alive = false
-      port?.disconnect()
-      chrome.tabs.onUpdated.removeListener(onUpdated)
-      chrome.tabs.onRemoved.removeListener(onRemoved)
-    }
-  }, [session.tabId])
-
-  useEffect(() => {
-    if (!party || !player) return
-    const c = new SyncController(party, player, { tolerance: 0.6, onBlocked: setBlocked })
-    return () => c.destroy()
-  }, [party, player])
-
-  const link = roomUrl(WEB, session.code, { kind: 'page', url: session.url, host: session.host })
-  const elsewhere = !tabGone && current && current.id !== session.tabId && !PINNED
+function PartyView({ session, current }: { session: Session; current: TabInfo | null }) {
+  const st = useLink(link)
+  const snap = useSnapshot(link.party)
+  const { flags } = st
+  const elsewhere = !flags.tabGone && current && current.id !== session.tabId && !PINNED
+  const url = roomUrl(WEB, session.code, { kind: 'page', url: session.url, host: session.host })
 
   return (
     <div className="sp">
       <header className="sp-head">
         <Mark size={26} />
         <div className="ticket" aria-label={`${t.code} ${session.code}`}>
-          <span className="ticket-label">{t.code}</span>
           <span className="ticket-code">{session.code}</span>
         </div>
         <div className="sp-head-end">
-          <CopyLink text={link} />
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onLeave}>
-            {t.leave}
+          <CopyLink text={url} />
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon"
+            aria-label={t.ext.miniWindow}
+            data-tip={t.ext.miniWindow}
+            onClick={() => {
+              link.post({ t: 'mini', mode: 'open' })
+              window.close()
+            }}
+          >
+            <IconFloat />
+          </button>
+          <button type="button" className="btn btn-ghost btn-icon" aria-label={t.leave} data-tip={t.leave} onClick={() => endParty(link)}>
+            <IconLeave />
           </button>
         </div>
       </header>
 
       <main className="sp-main sp-party">
-        {snap && party && <LiveBar party={party} snap={snap} />}
+        {snap && <LiveBar party={link.party} snap={snap} />}
 
-        {failed && <p className="sp-notice sp-notice-error">{t.connectFailed}</p>}
+        {flags.failed && <p className="sp-notice sp-notice-error">{t.connectFailed}</p>}
         {elsewhere && (
           <div className="sp-notice">
             <p>{t.ext.otherTab(session.host)}</p>
@@ -415,31 +385,43 @@ function PartyView({ session, current, onLeave }: { session: Session; current: T
             </button>
           </div>
         )}
-        {tabGone && <p className="sp-notice">{t.ext.tabGone}</p>}
-        {!tabGone && !hasVideo && <p className="sp-notice">{t.ext.waitingVideo}</p>}
-        {blocked && <p className="sp-notice sp-notice-strong">{t.ext.blocked}</p>}
+        {flags.tabGone && <p className="sp-notice">{t.ext.tabGone}</p>}
+        {!flags.tabGone && !flags.hasVideo && <p className="sp-notice">{t.ext.waitingVideo}</p>}
+        {flags.blocked && <p className="sp-notice sp-notice-strong">{t.ext.blocked}</p>}
         {snap && snap.members.length === 1 && snap.status !== 'connecting' && (
           <div className="sp-notice sp-invite">
             <p>{t.inviteBody}</p>
-            <code className="sp-link">{link}</code>
+            <code className="sp-link">{url}</code>
           </div>
         )}
 
-        {party && snap ? (
+        {snap ? (
           <>
-            <People party={party} members={snap.members} onRename={(n) => save(KEYS.name, n)} />
-            <Chat party={party} feed={snap.feed} selfId={snap.selfId} />
-            <ReactionBar party={party} />
+            <People party={link.party} members={snap.members} onRename={(n) => save(KEYS.name, n)} />
+            <Chat party={link.party} feed={snap.feed} selfId={snap.selfId} />
+            <ReactionBar party={link.party} />
           </>
         ) : (
           <p className="loading">{t.connecting}</p>
         )}
       </main>
+
+      <footer className="sp-foot sp-foot-party">
+        <p>{t.ext.keepsRunning}</p>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={st.mini !== 'off'}
+            onChange={(e) => link.post({ t: 'mini', mode: e.target.checked ? 'bubble' : 'off' })}
+          />
+          <span>{t.ext.miniToggle}</span>
+        </label>
+      </footer>
     </div>
   )
 }
 
-function LiveBar({ party, snap }: { party: Party; snap: Snapshot }) {
+function LiveBar({ party, snap }: { party: PartyLike; snap: Snapshot }) {
   const [, force] = useState(0)
   useEffect(() => {
     const id = setInterval(() => force((n) => n + 1), 500)
@@ -462,20 +444,22 @@ function CopyLink({ text }: { text: string }) {
   return (
     <button
       type="button"
-      className="btn btn-secondary btn-sm"
+      className="btn btn-ghost btn-icon"
+      aria-label={copied ? t.copied : t.copyLink}
+      data-tip={copied ? t.copied : t.copyLink}
+      data-tip-show={copied ? '' : undefined}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text)
           setCopied(true)
-          setTimeout(() => setCopied(false), 2000)
+          setTimeout(() => setCopied(false), 1800)
         } catch {
           /* clipboard blocked: the link is also shown in the panel */
         }
       }}
     >
-      {copied ? <IconCheck size={15} /> : <IconCopy size={15} />}
       <span className="swap" key={String(copied)}>
-        {copied ? t.copied : t.copyLink}
+        {copied ? <IconCheck /> : <IconCopy />}
       </span>
     </button>
   )

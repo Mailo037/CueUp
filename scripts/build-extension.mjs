@@ -44,9 +44,11 @@ const manifest = {
   side_panel: { default_path: 'sidepanel.html' },
   background: { service_worker: 'background.js' },
   // tabs: see which site you're on. scripting + activeTab: reach the video after you click.
+  // offscreen: keeps the party connected while the side panel is closed. storage: remembers where the mini window sits.
   // Site access is asked for per site, only when you start or join a party there.
-  permissions: ['sidePanel', 'tabs', 'activeTab', 'scripting'],
+  permissions: ['sidePanel', 'tabs', 'activeTab', 'scripting', 'offscreen', 'storage'],
   optional_host_permissions: ['https://*/*', 'http://*/*'],
+  web_accessible_resources: [{ resources: ['mini.html', 'assets/*'], matches: ['<all_urls>'] }],
 }
 writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2))
 

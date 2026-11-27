@@ -55,6 +55,17 @@ export interface Reaction {
   color: string
 }
 
+/** What the UI needs from a party. The extension also implements this for a party running elsewhere. */
+export interface PartyLike {
+  subscribe(cb: () => void): () => void
+  getSnapshot(): Snapshot
+  expected(): number
+  chat(text: string): void
+  react(emoji: string): void
+  setName(name: string): void
+  onReaction(cb: (r: Reaction) => void): () => void
+}
+
 export const REACTIONS = ['😂', '😮', '😍', '👏', '🔥', '😭'] as const
 export const COLORS = ['#F2A93B', '#E5484D', '#3E9BF0', '#30A46C', '#8E4EC6', '#E54DB5', '#12A594', '#F76B15']
 

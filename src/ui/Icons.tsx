@@ -63,3 +63,62 @@ export const IconPalette = ({ size }: P) => (
     <circle cx="15" cy="7.5" r="1" fill="currentColor" />
   </svg>
 )
+export const IconPlay = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="M7 5v14l11-7z" />
+  </svg>
+)
+export const IconPause = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="M8 5v14M16 5v14" />
+  </svg>
+)
+export const IconJump = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="M4 12h12M12 6l6 6-6 6M20 5v14" />
+  </svg>
+)
+export const IconUserPlus = ({ size }: P) => (
+  <svg {...base(size)}>
+    <circle cx="9" cy="8" r="4" />
+    <path d="M2 21c0-3.9 3.1-7 7-7s7 3.1 7 7M19 8v6M16 11h6" />
+  </svg>
+)
+export const IconUserMinus = ({ size }: P) => (
+  <svg {...base(size)}>
+    <circle cx="9" cy="8" r="4" />
+    <path d="M2 21c0-3.9 3.1-7 7-7s7 3.1 7 7M16 11h6" />
+  </svg>
+)
+export const IconFilm = ({ size }: P) => (
+  <svg {...base(size)}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4" />
+  </svg>
+)
+export const IconGauge = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="M12 14l4-4M3.5 18a9 9 0 1 1 17 0" />
+  </svg>
+)
+export const IconChat = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
+  </svg>
+)
+export const IconArrowDown = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="M12 5v14M6 13l6 6 6-6" />
+  </svg>
+)
+export const IconLeave = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" />
+  </svg>
+)
+export const IconCheckCircle = ({ size }: P) => (
+  <svg {...base(size)}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="m8 12 3 3 5-6" />
+  </svg>
+)

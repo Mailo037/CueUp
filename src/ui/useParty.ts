@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Parsed } from '../lib/media'
-import { Party, type Snapshot } from '../sync/party'
+import { Party, type PartyLike, type Snapshot } from '../sync/party'
 import { openTransport } from '../sync/transport'
 
 export type Me = { name: string; color: string }
@@ -36,6 +36,6 @@ export function useParty(code: string, me: Me | null, initial: Parsed | null) {
 }
 
 const empty = () => () => {}
-export function useSnapshot(party: Party | null): Snapshot | null {
+export function useSnapshot(party: PartyLike | null): Snapshot | null {
   return useSyncExternalStore(party ? party.subscribe : empty, party ? party.getSnapshot : () => null)
 }

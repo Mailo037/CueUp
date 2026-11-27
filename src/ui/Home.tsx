@@ -5,7 +5,7 @@ import { timecode } from '../lib/time'
 import { newRoomPath } from '../lib/links'
 import { parseMedia } from '../lib/media'
 import { DesignPicker } from './DesignPicker'
-import { IconPhone, IconPuzzle } from './Icons'
+import { IconCheckCircle, IconPhone, IconPuzzle } from './Icons'
 import { Logo } from './Logo'
 import { navigate } from './router'
 import { promptInstall, useInstallable } from './install'
@@ -83,7 +83,18 @@ export function Home() {
                 </button>
               </div>
               <p id="link-note" className={linkError ? 'note note-error' : 'note'} aria-live="polite">
-                {linkError ? t.badLink : pageHost ? t.pageLinkNote(pageHost) : ''}
+                {linkError ? (
+                  t.badLink
+                ) : pageHost ? (
+                  t.pageLinkNote(pageHost)
+                ) : parsed ? (
+                  <span className="link-note">
+                    <IconCheckCircle size={16} />
+                    {t.recognized[parsed.media.kind]}
+                  </span>
+                ) : (
+                  ''
+                )}
               </p>
             </form>
 
