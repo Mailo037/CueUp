@@ -1,0 +1,40 @@
+# A tag like v1.2.0 creates a GitHub release with the Android app and the browser extension.
+# Notes come from the matching "## v1.2.0" section in CHANGELOG.md.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+        env:
+          CUEUP_WEB_URL: https://cueup-app.vercel.app
+
+      - name: Collect files
+        run: |
+          mkdir out
+          cp dist/cueup-extension.zip "out/CueUp-Erweiterung-${GITHUB_REF_NAME}.zip"
+          cp public/cueup.apk "out/CueUp-${GITHUB_REF_NAME}.apk"
+          awk -v tag="$GITHUB_REF_NAME" '/^## /{p = ($2 == tag); next} p' CHANGELOG.md > notes.md
+          test -s notes.md || echo "CueUp ${GITHUB_REF_NAME}" > notes.md
+
+      - name: Create release
+        run: gh release create "$GITHUB_REF_NAME" out/* --title "CueUp ${GITHUB_REF_NAME}" --notes-file notes.md --latest
+        env:
+          GH_TOKEN: ${{ github.token }}
