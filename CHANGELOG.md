@@ -1,5 +1,20 @@
 # Versionen
 
+## v1.4.0
+
+**Riesige Dateien**
+- Dateien vom PC dürfen jetzt beliebig groß sein, auch 15 GB und mehr. Getestet mit 16 GB: Abspielen und Springen gehen sofort, und der Browser der anderen braucht kaum Speicher.
+- Es wird nie die ganze Datei auf einmal gelesen. Jeder holt nur die Stücke, die er gerade braucht.
+- Mehr Vorlauf (8 MB statt 4 MB), damit auch 4K-Filme mit hoher Bitrate flüssig laufen.
+- Browser ohne Streaming (manche privaten Fenster) sagen bei großen Dateien klar, was zu tun ist, statt den Speicher vollzuladen.
+
+**Handy: mehr Platz für Video und Chat**
+- Die Leiste unter dem Video ist jetzt eine Zeile: Punkt, Zeit und Titel nebeneinander. „2 im Raum“ fällt weg, das zeigen die Gesichter daneben schon.
+- Die obere Leiste ist schmaler.
+- Handy quer: Das Video nimmt die ganze Höhe ein, die obere Leiste wandert über den Chat. Das Video ist so etwa ein Viertel größer.
+- Startseite: Titel kleiner, so passen Link, „Datei vom PC“ und Code-Feld auf den ersten Blick.
+- Namen eingeben: Das Feld steht oben, die Tastatur verdeckt es nicht mehr.
+
 ## v1.3.0
 
 **Datei vom PC streamen**

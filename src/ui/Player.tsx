@@ -6,6 +6,7 @@ import { SyncController } from '../player/controller'
 import { attachHls, VideoAdapter } from '../player/html5'
 import type { PlayerAdapter } from '../player/types'
 import { YouTubeAdapter } from '../player/youtube'
+import { WHOLE_MAX } from '../sync/files'
 import type { FileSource, Party } from '../sync/party'
 import { FileButton } from './FilePick'
 import { usePresence } from './motion'
@@ -65,7 +66,7 @@ export function Player({
         loadLocal(party, media, v, {
           gone: () => gone,
           progress: setLoading,
-          fail: () => setError('file-away'),
+          fail: setError,
         }).then((d) => (gone ? d() : (detach = d)))
       } else v.src = media.url
       adapter = new VideoAdapter(v)
@@ -160,7 +161,7 @@ async function loadLocal(
   party: Party,
   m: LocalMedia,
   v: HTMLVideoElement,
-  cb: { gone: () => boolean; progress: (p: number | null) => void; fail: () => void },
+  cb: { gone: () => boolean; progress: (p: number | null) => void; fail: (code: string) => void },
 ): Promise<() => void> {
   const own = party.files.blob(m.id)
   if (own) {
@@ -174,6 +175,11 @@ async function loadLocal(
     return s.stop
   }
   // No service worker here (some private windows): fetch the whole file first, then play.
+  // Only for files that fit in memory.
+  if (m.size > WHOLE_MAX) {
+    cb.fail('file-no-stream')
+    return () => {}
+  }
   let url = ''
   cb.progress(0)
   party.files
@@ -187,7 +193,7 @@ async function loadLocal(
     .catch(() => {
       if (cb.gone()) return
       cb.progress(null)
-      cb.fail()
+      cb.fail('file-away')
     })
   return () => url && URL.revokeObjectURL(url)
 }

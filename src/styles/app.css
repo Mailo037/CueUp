@@ -2873,6 +2873,119 @@ a {
   }
 }
 
+/* ---------- Phones: less chrome, more video and chat ---------- */
+@media (max-width: 960px) {
+  .page.room > .topbar {
+    padding-block: calc(4px + env(safe-area-inset-top, 0px)) 4px;
+  }
+  /* The bar under the video is one line: status, time and title side by side. */
+  .page.room .stage-bar {
+    min-height: 44px;
+    padding-block: 4px;
+  }
+  .page.room .stage-info {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+  .page.room .stage-info .status {
+    flex-shrink: 0;
+  }
+  .page.room .stage-bar .now-playing {
+    flex: 1;
+    min-width: 0;
+    padding-left: 10px;
+    border-left: var(--bw) solid var(--line);
+  }
+  /* Just the dot: the faces say who is here, and "invite someone" shows up when nobody is. */
+  .page.room .stage-bar .status-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .page.room .stage-bar .timecode {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  /* Start page: the form fits on the first screen. */
+  .home main {
+    gap: 48px;
+    padding-block: 8px 40px;
+  }
+  .hero-copy {
+    gap: 14px;
+  }
+  .hero-title {
+    font-size: calc(var(--fs-hero) * 0.8);
+  }
+  .lead {
+    font-size: 1rem;
+  }
+  .start {
+    margin-top: 0;
+  }
+  /* Empty room: the field itself says what to do. */
+  .page.room .screen-empty .empty > p:not(.note) {
+    display: none;
+  }
+  /* Name screen sits up top, so the keyboard doesn't cover it. */
+  .gate-main {
+    place-items: start center;
+    padding-block: 16px 32px;
+  }
+}
+
+/* Phone turned sideways: the video takes the full height. The top bar moves above the chat. */
+@media (max-width: 960px) and (min-width: 560px) and (orientation: landscape) and (max-height: 600px) {
+  .page.room {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(248px, 34%);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .page.room > .room-main {
+    display: contents;
+  }
+  .page.room > .topbar {
+    grid-column: 2;
+    grid-row: 1;
+    --icon-btn: 34px;
+    gap: 6px;
+    padding: calc(4px + env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) 4px 8px;
+    border-left: var(--bw) solid var(--line);
+    border-bottom: var(--bw) solid var(--line);
+  }
+  .page.room > .topbar .logo,
+  .page.room .ticket-label {
+    display: none;
+  }
+  .page.room .topbar-end {
+    gap: 2px;
+  }
+  .page.room .ticket-code {
+    padding: 6px 8px;
+  }
+  .page.room .stage {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    min-height: 0;
+    padding-left: env(safe-area-inset-left, 0px);
+  }
+  .page.room .side {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  /* The copy-link button is right above. */
+  .page.room .invite {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

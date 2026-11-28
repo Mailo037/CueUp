@@ -5,18 +5,23 @@
 // The pieces are the original bytes, so picture and sound are exactly the original.
 // Nothing is uploaded anywhere: pieces go from one browser to the other over the
 // encrypted P2P link.
+//
+// Size doesn't matter: no step ever reads the whole file. The owner reads only the piece
+// asked for, guests keep at most CACHE_BYTES. A 20 GB film works like a 20 MB clip.
 import type { LocalMedia } from '../lib/media'
 import type { Transport } from './transport'
 
 export const PIECE = 512 * 1024
-/** Pieces to fetch ahead of what the player asked for. */
-const AHEAD = 8
+/** Pieces to fetch ahead of what the player asked for (8 MB: about a second of a 4K film). */
+const AHEAD = 16
 /** Requests in flight at once. */
-const PARALLEL = 6
+const PARALLEL = 8
 const CACHE_BYTES = 256 * 1024 * 1024
 const RETRY_MS = 1500
 /** Give up on a piece after this long without the owner. */
 const GIVE_UP_MS = 60_000
+/** Biggest file a browser without streaming may load whole (it has to fit in memory). */
+export const WHOLE_MAX = 1024 * 1024 * 1024
 
 /** What the party tells the file share. */
 export interface FileGate {
@@ -129,10 +134,11 @@ export class FileShare {
     return out.buffer
   }
 
-  /** The whole file, for browsers that can't stream it. */
+  /** The whole file, for browsers that can't stream it. Only up to WHOLE_MAX. */
   async readAll(m: LocalMedia, progress: (done: number) => void): Promise<Blob> {
     const own = this.mine.get(m.id)
     if (own) return own
+    if (m.size > WHOLE_MAX) throw new Error('too big')
     const count = Math.ceil(m.size / PIECE)
     const parts: ArrayBuffer[] = new Array(count)
     let next = 0

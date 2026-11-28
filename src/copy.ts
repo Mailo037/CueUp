@@ -86,7 +86,7 @@ const de = {
   file: {
     pick: 'Datei vom PC',
     homeOr: 'oder',
-    homeNote: 'Die Datei bleibt auf deinem PC. Die anderen bekommen sie Stück für Stück direkt von dir, in voller Qualität.',
+    homeNote: 'Die Datei bleibt bei dir. Die anderen schauen direkt von deinem Gerät, in voller Qualität.',
     fromYou: 'von deinem PC, lass den Tab offen',
     from: (name: string) => `von ${name}s PC`,
     someone: 'Die Person mit der Datei',
@@ -101,6 +101,7 @@ const de = {
     'load-failed': 'Das Video lädt nicht. Prüf den Link oder nimm ein anderes.',
     'file-format': 'Dieser Browser kann die Datei nicht abspielen. Sicher klappen MP4 (H.264) und WebM.',
     'file-away': 'Die Datei kommt gerade nicht an. Ist die Person, die sie teilt, noch da?',
+    'file-no-stream': 'Dieser Browser kann so große Dateien nicht streamen. Nimm Chrome, Edge oder Firefox, und kein privates Fenster.',
   } as Record<string, string>,
   pageTitle: (host: string) => `Diese Party läuft auf ${host}`,
   pageBody: 'Dafür brauchst du die CueUp-Erweiterung. Öffne die Seite und klick oben auf das CueUp-Symbol. In der Seitenleiste dann auf „Beitreten“.',
@@ -305,7 +306,7 @@ const en: Copy = {
   file: {
     pick: 'File from your computer',
     homeOr: 'or',
-    homeNote: 'The file stays on your computer. The others get it piece by piece straight from you, in full quality.',
+    homeNote: 'The file stays with you. The others watch straight from your device, in full quality.',
     fromYou: 'from your computer, keep this tab open',
     from: (name) => `from ${name}'s computer`,
     someone: 'The person with the file',
@@ -320,6 +321,7 @@ const en: Copy = {
     'load-failed': "The video doesn't load. Check the link or try another one.",
     'file-format': "This browser can't play the file. MP4 (H.264) and WebM always work.",
     'file-away': "The file isn't coming through. Is the person sharing it still here?",
+    'file-no-stream': "This browser can't stream files this big. Use Chrome, Edge or Firefox, and not a private window.",
   },
   pageTitle: (host) => `This party is on ${host}`,
   pageBody: 'You need the CueUp extension for it. Open the site and click the CueUp icon in the toolbar. Then click "Join" in the side panel.',

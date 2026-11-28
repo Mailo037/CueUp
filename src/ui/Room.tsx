@@ -403,7 +403,7 @@ function Status({ party, snap }: { party: Party; snap: Snapshot }) {
   }, [])
   const label = snap.status === 'connecting' ? t.connecting : snap.status === 'alone' ? t.alone : t.inRoom(snap.members.length)
   return (
-    <div className={`status status-${snap.status}`}>
+    <div className={`status status-${snap.status}`} title={label}>
       <span className="status-dot" aria-hidden="true" />
       <span className="status-label swap" key={label}>
         {label}

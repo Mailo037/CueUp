@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { sanitizeMedia, type LocalMedia } from '../src/lib/media'
-import { PIECE } from '../src/sync/files'
+import { PIECE, WHOLE_MAX } from '../src/sync/files'
 import { Party } from '../src/sync/party'
 import { Listeners, type Transport } from '../src/sync/transport'
 
@@ -140,6 +140,50 @@ describe('files from a computer', () => {
     await expect(hub.peers.get('a')!.serve!({ id, b: 0 }, 'b')).rejects.toThrow('gone')
     expect(guest.getSnapshot().source).toBeNull()
     t.leave()
+  })
+
+  it('handles files far over 15 GB without ever reading them whole', async () => {
+    const hub = new Hub()
+    const owner = make(hub, 'a', 'Lena', 'DEVLENA1')
+    const guest = make(hub, 'b', 'Tom', 'DEVTOM22')
+    await flush()
+    // A 20 GB "file" that makes its bytes up on the spot: byte i is (i * 31 + floor(i / 2^32)) mod 256.
+    const SIZE = 20 * 1024 ** 3 + 777
+    const byte = (i: number) => (((i % 256) * 31 + Math.floor(i / 2 ** 32)) & 255)
+    let biggestRead = 0
+    const fake = {
+      name: 'Film 4K Remux.mkv',
+      size: SIZE,
+      type: '',
+      slice(start: number, end: number) {
+        end = Math.min(end, SIZE)
+        biggestRead = Math.max(biggestRead, end - start)
+        return {
+          size: end - start,
+          arrayBuffer: async () => {
+            const out = new Uint8Array(end - start)
+            for (let i = 0; i < out.length; i++) out[i] = byte(start + i)
+            return out.buffer
+          },
+        }
+      },
+    } as unknown as File
+    expect(owner.shareFile(fake)).toBe(true)
+    await flush()
+    const m = guest.state.media as LocalMedia
+    expect(m.size).toBe(SIZE)
+
+    // Past 4 GB, past 15 GB, across a piece edge, and the last bytes.
+    for (const at of [2 ** 32 - 5, 15.5 * 1024 ** 3, 19 * 1024 ** 3 + PIECE - 3, SIZE - 100]) {
+      const got = new Uint8Array(await guest.files.read(m, at, Math.min(at + 200, SIZE)))
+      expect(got.length).toBe(Math.min(200, SIZE - at))
+      expect([...got]).toEqual(Array.from(got, (_, i) => byte(at + i)))
+    }
+    // The owner only ever read one piece at a time.
+    expect(biggestRead).toBe(PIECE)
+    // Browsers without streaming would need it all in memory: refused.
+    expect(SIZE).toBeGreaterThan(WHOLE_MAX)
+    await expect(guest.files.readAll(m, () => {})).rejects.toThrow('too big')
   })
 
   it('checks files that come from others', () => {

@@ -85,6 +85,7 @@ Mit „Datei vom PC“ zeigst du ein Video oder Lied von deinem Computer (oder H
 - Geholt wird nur, was gerade gebraucht wird, plus ein paar Sekunden im Voraus. Springen geht deshalb sofort.
 - Es kommt die Original-Datei an, Byte für Byte. Kein neues Umwandeln, keine schlechtere Qualität.
 - Lass den Tab offen, solange die anderen schauen. Lädst du neu, wählst du die Datei noch einmal aus, und es geht an derselben Stelle weiter.
+- Die Größe ist egal, auch Filme mit 15 GB und mehr gehen. Es wird nie die ganze Datei gelesen, nur einzelne Stücke. Bei den anderen liegen höchstens 256 MB im Speicher.
 
 ![Datei vom PC wählen, und was die anderen sehen](docs/designs/file.webp)
 
