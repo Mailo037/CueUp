@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { KEYS, load, remove, save } from '../lib/storage'
+import { withViewTransition } from './motion'
 
 export const LAYOUTS = ['right', 'left', 'bottom', 'focus'] as const
 export type Layout = (typeof LAYOUTS)[number]
@@ -56,12 +57,15 @@ function emit(next: LayoutState) {
 }
 
 export function setLayout(layout: Layout) {
+  if (layout === state.layout) return
   save(KEYS.layout, layout)
-  emit({
-    ...state,
-    layout,
-    lastPanel: layout === 'focus' ? state.lastPanel : layout,
-  })
+  withViewTransition(() =>
+    emit({
+      ...state,
+      layout,
+      lastPanel: layout === 'focus' ? state.lastPanel : layout,
+    }),
+  )
 }
 
 export function exitFocus() {

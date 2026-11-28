@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { t } from '../copy'
 import { IconLayoutBottom, IconLayoutFocus, IconLayoutLeft, IconLayoutRight, IconReset } from './Icons'
 import { isCustomSized, LAYOUTS, resetLayoutSizes, setLayout, useLayout, type Layout } from './layout'
+import { usePresence } from './motion'
 import { useDismiss } from './People'
 
 const ICON: Record<Layout, ReactNode> = {
@@ -14,6 +15,7 @@ const ICON: Record<Layout, ReactNode> = {
 export function LayoutPicker({ unread = 0 }: { unread?: number }) {
   const st = useLayout()
   const [open, setOpen] = useState(false)
+  const menu = usePresence(open, 200)
   const ref = useDismiss(open, () => setOpen(false))
   const custom = isCustomSized(st)
 
@@ -31,8 +33,8 @@ export function LayoutPicker({ unread = 0 }: { unread?: number }) {
         {ICON[st.layout]}
         {st.layout === 'focus' && unread > 0 && <span className="icon-dot" aria-hidden="true" />}
       </button>
-      {open && (
-        <div className="picker-menu layout-menu" role="menu" aria-label={t.layout}>
+      {menu.mounted && (
+        <div className="picker-menu layout-menu" role="menu" aria-label={t.layout} data-leaving={menu.leaving ? '' : undefined}>
           {LAYOUTS.map((l) => (
             <button
               key={l}

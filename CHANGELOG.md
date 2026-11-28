@@ -1,5 +1,19 @@
 # Versionen
 
+## v1.2.1
+
+**Weiches Ausblenden (Blur-out)**
+- Menüs, Popups, Hinweise, Tooltips, Reaktions-Leiste, Umbenennen-Feld und mobile Drawer blenden jetzt weich mit Unschärfe ein und wieder aus.
+- Gelöschte Einträge in der Playlist und gegangene Personen verschwinden weich an Ort und Stelle statt plötzlich zu springen.
+- Das Ausblenden blockiert keine Klicks (`pointer-events: none`) und respektiert „Bewegung reduzieren“.
+- Seiten-, Namen- und Layoutwechsel blenden sanft über.
+
+**Handy-Layout**
+- Die Tastatur im Hochformat schaltet nicht mehr versehentlich ins Querformat um: Video, Statusleiste, Playlist und Chat bleiben sauber untereinander und voll nutzbar.
+- Beim Betreten eines leeren Raums am Handy springt die Tastatur nicht mehr sofort auf.
+- Die obere Leiste und die Host-Einstellungen passen jetzt auch auf schmalen Displays (360 px) mit allen Knöpfen ohne Abschneiden.
+- Auf Touch-Geräten bleiben keine Hover-Tooltips mehr hängen, und die Playlist passt sich auch im Querformat und bei geöffneter Tastatur sauber an.
+
 ## v1.2.0
 
 **Playlist**

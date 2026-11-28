@@ -19,6 +19,7 @@ import {
 } from './Icons'
 import { ReactionBar } from './Reactions'
 import { inkOn } from './ink'
+import { usePresence } from './motion'
 
 type ChatMsg = Extract<FeedItem, { type: 'chat' }>
 type EventItem = Extract<FeedItem, { type: 'event' }>
@@ -123,6 +124,11 @@ export function Chat({ party, snap, compact, reactions }: { party: PartyLike; sn
   }, [text])
   const others = members.filter((m) => !m.self)
   const suggestions = query ? others.filter((m) => m.name.toLowerCase().startsWith(query.q)).slice(0, 6) : []
+  const lastSuggestions = useRef<Member[]>([])
+  if (suggestions.length) lastSuggestions.current = suggestions
+  const mentionPop = usePresence(suggestions.length > 0, 200)
+  const shownSuggestions = suggestions.length ? suggestions : lastSuggestions.current
+
   // Names to highlight: everyone here now, plus whoever a message named before they left.
   const nameOf = useMemo(() => {
     const map = new Map<string, string>()
@@ -131,6 +137,10 @@ export function Chat({ party, snap, compact, reactions }: { party: PartyLike; sn
     return map
   }, [feed, members])
   const [unread, setUnread] = useState(0)
+  const lastUnread = useRef(0)
+  if (unread > 0) lastUnread.current = unread
+  const unreadPop = usePresence(unread > 0, 200)
+  const trayPop = usePresence(Boolean(reactions && tray && can.react), 200)
   const listRef = useRef<HTMLOListElement>(null)
   const stick = useRef(true)
   const seen = useRef(feed.length)
@@ -246,21 +256,26 @@ export function Chat({ party, snap, compact, reactions }: { party: PartyLike; sn
             )
           })}
         </ol>
-        {unread > 0 && (
-          <button type="button" className="btn btn-secondary btn-sm feed-new" onClick={toBottom}>
+        {unreadPop.mounted && (
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm feed-new"
+            data-leaving={unreadPop.leaving ? '' : undefined}
+            onClick={toBottom}
+          >
             <IconArrowDown size={15} />
-            {t.newMessages} ({unread})
+            {t.newMessages} ({unread || lastUnread.current})
           </button>
         )}
       </div>
-      {reactions && tray && can.react && (
-        <div className="react-tray">
+      {trayPop.mounted && (
+        <div className="react-tray" data-leaving={trayPop.leaving ? '' : undefined}>
           <ReactionBar party={party} />
         </div>
       )}
-      {suggestions.length > 0 && (
-        <ul className="mention-list" role="listbox" aria-label={t.mention}>
-          {suggestions.map((m, i) => (
+      {mentionPop.mounted && shownSuggestions.length > 0 && (
+        <ul className="mention-list" role="listbox" aria-label={t.mention} data-leaving={mentionPop.leaving ? '' : undefined}>
+          {shownSuggestions.map((m, i) => (
             <li key={m.id} role="option" aria-selected={i === active}>
               <button
                 type="button"

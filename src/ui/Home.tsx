@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { t } from '../copy'
 import { codeFromText } from '../lib/code'
 import { timecode } from '../lib/time'
@@ -7,6 +7,7 @@ import { parseMedia } from '../lib/media'
 import { DesignPicker } from './DesignPicker'
 import { IconCheckCircle, IconPhone, IconPuzzle } from './Icons'
 import { Logo } from './Logo'
+import { usePresence } from './motion'
 import { navigate } from './router'
 import { inApp } from '../lib/native'
 import { promptInstall, useInstallable } from './install'
@@ -20,6 +21,24 @@ export function Home() {
 
   const parsed = link.trim() ? parseMedia(link) : null
   const pageHost = parsed?.media.kind === 'page' ? parsed.media.host : null
+  const linkNote: ReactNode = linkError ? (
+    t.badLink
+  ) : pageHost ? (
+    t.pageLinkNote(pageHost)
+  ) : parsed ? (
+    <span className="link-note">
+      <IconCheckCircle size={16} />
+      {t.recognized[parsed.media.kind]}
+    </span>
+  ) : null
+  const lastLinkNote = useRef<ReactNode>(null)
+  const lastLinkErr = useRef(false)
+  if (linkNote) {
+    lastLinkNote.current = linkNote
+    lastLinkErr.current = linkError
+  }
+  const linkNotePop = usePresence(linkNote !== null, 200)
+  const codeErrPop = usePresence(codeError, 200)
 
   const start = (e: FormEvent) => {
     e.preventDefault()
@@ -83,18 +102,15 @@ export function Home() {
                   {t.start}
                 </button>
               </div>
-              <p id="link-note" className={linkError ? 'note note-error' : 'note'} aria-live="polite">
-                {linkError ? (
-                  t.badLink
-                ) : pageHost ? (
-                  t.pageLinkNote(pageHost)
-                ) : parsed ? (
-                  <span className="link-note">
-                    <IconCheckCircle size={16} />
-                    {t.recognized[parsed.media.kind]}
+              <p
+                id="link-note"
+                className={linkError || (linkNotePop.leaving && lastLinkErr.current) ? 'note note-error' : 'note'}
+                aria-live="polite"
+              >
+                {linkNotePop.mounted && (
+                  <span className="note-text" data-leaving={linkNotePop.leaving ? '' : undefined}>
+                    {linkNote ?? lastLinkNote.current}
                   </span>
-                ) : (
-                  ''
                 )}
               </p>
             </form>
@@ -124,7 +140,11 @@ export function Home() {
                 {t.join}
               </button>
               <p id="code-note" className="note note-error join-note" aria-live="polite">
-                {codeError ? t.badCode : ''}
+                {codeErrPop.mounted && (
+                  <span className="note-text" data-leaving={codeErrPop.leaving ? '' : undefined}>
+                    {t.badCode}
+                  </span>
+                )}
               </p>
             </form>
           </div>

@@ -32,6 +32,7 @@ import {
 } from './layout'
 import { LayoutPicker } from './LayoutPicker'
 import { Logo } from './Logo'
+import { usePresence, withViewTransition } from './motion'
 import { People } from './People'
 import { Player } from './Player'
 import { Playlist } from './Playlist'
@@ -105,7 +106,7 @@ export function Room({ rawCode, search }: { rawCode: string; search: string }) {
         media={initial?.media ?? null}
         onDone={(name, remember) => {
           saveName(name, remember)
-          setMe({ name, color: myColor() })
+          withViewTransition(() => setMe({ name, color: myColor() }))
         }}
       />
     )
@@ -187,6 +188,11 @@ function RoomBody({
   const isBottom = !narrow && layout === 'bottom'
   const isFocus = !narrow && layout === 'focus'
 
+  const changePop = usePresence(Boolean(changing && media && snap.can.media), 200)
+  const stagePlaylistPop = usePresence(!isBottom && (!narrow || playlistOpen), 200)
+  const peoplePop = usePresence(peopleOpen, 200)
+  const invitePop = usePresence(others === 0 && snap.status !== 'connecting', 220)
+
   const maxSidePx = () => {
     const w = mainRef.current?.clientWidth ?? 1200
     return Math.min(MAX_SIDE_W, Math.max(MIN_SIDE_W, w - 376))
@@ -208,7 +214,7 @@ function RoomBody({
             <div className="empty">
               <h1 className="display empty-title">{t.noVideoTitle}</h1>
               <p>{t.noVideoBody}</p>
-              {snap.can.media ? <ChangeVideo party={party} onDone={() => {}} autoFocus /> : <p className="note">{t.denied.media}</p>}
+              {snap.can.media ? <ChangeVideo party={party} onDone={() => {}} autoFocus={!narrow} /> : <p className="note">{t.denied.media}</p>}
             </div>
           </div>
         ) : media.kind === 'page' ? (
@@ -259,7 +265,7 @@ function RoomBody({
             {nextItem && snap.can.media && (
               <button
                 type="button"
-                className="btn btn-ghost btn-icon btn-sm"
+                className="btn btn-ghost btn-icon btn-sm next-btn"
                 aria-label={t.playlistNext}
                 data-tip={t.playlistNext}
                 onClick={() => party.playNext()}
@@ -288,8 +294,8 @@ function RoomBody({
             )}
           </div>
         </div>
-        {changing && media && snap.can.media && <ChangeVideo party={party} onDone={() => setChanging(false)} autoFocus />}
-        {!isBottom && (!narrow || playlistOpen) && <Playlist party={party} snap={snap} />}
+        {changePop.mounted && <ChangeVideo party={party} onDone={() => setChanging(false)} autoFocus={!narrow} leaving={changePop.leaving} />}
+        {stagePlaylistPop.mounted && <Playlist party={party} snap={snap} leaving={stagePlaylistPop.leaving} />}
         <DeniedToast denied={snap.denied} />
       </section>
 
@@ -335,9 +341,16 @@ function RoomBody({
       )}
 
       {!isFocus && (
-        <aside className={peopleOpen ? 'side people-open' : 'side'}>
-          {others === 0 && snap.status !== 'connecting' && <Invite code={code} media={media} fp={snap.host.fp} />}
-          <People party={party} members={snap.members} policy={snap.policy} isHost={snap.host.me} onRename={onRename} />
+        <aside className={peoplePop.mounted ? 'side people-open' : 'side'}>
+          {invitePop.mounted && <Invite code={code} media={media} fp={snap.host.fp} leaving={invitePop.leaving} />}
+          <People
+            party={party}
+            members={snap.members}
+            policy={snap.policy}
+            isHost={snap.host.me}
+            leaving={narrow && peoplePop.leaving}
+            onRename={onRename}
+          />
           {isBottom ? (
             <div className="side-split" ref={splitRef}>
               <Chat party={party} snap={snap} reactions={false} />
@@ -460,12 +473,12 @@ function ShareButtons({ code, media, fp }: { code: string; media: Media | null; 
   )
 }
 
-function Invite({ code, media, fp }: { code: string; media: Media | null; fp: string | null }) {
+function Invite({ code, media, fp, leaving }: { code: string; media: Media | null; fp: string | null; leaving?: boolean }) {
   const url = roomUrl(location.origin, code, media, fp)
   const { copied, copy } = useCopy(url)
   const input = useRef<HTMLInputElement>(null)
   return (
-    <section className="invite card" aria-labelledby="invite-title">
+    <section className="invite card" aria-labelledby="invite-title" data-leaving={leaving ? '' : undefined}>
       <h2 id="invite-title" className="invite-title">
         {t.inviteTitle}
       </h2>
@@ -485,9 +498,20 @@ function Invite({ code, media, fp }: { code: string; media: Media | null; fp: st
   )
 }
 
-function ChangeVideo({ party, onDone, autoFocus }: { party: Party; onDone: () => void; autoFocus?: boolean }) {
+function ChangeVideo({
+  party,
+  onDone,
+  autoFocus,
+  leaving,
+}: {
+  party: Party
+  onDone: () => void
+  autoFocus?: boolean
+  leaving?: boolean
+}) {
   const [link, setLink] = useState('')
   const [bad, setBad] = useState(false)
+  const badPop = usePresence(bad, 200)
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const p = parseMedia(link)
@@ -497,7 +521,7 @@ function ChangeVideo({ party, onDone, autoFocus }: { party: Party; onDone: () =>
     onDone()
   }
   return (
-    <form className="change" onSubmit={submit} noValidate>
+    <form className="change" onSubmit={submit} noValidate data-leaving={leaving ? '' : undefined}>
       <label htmlFor="change-link" className="sr-only">
         {t.linkLabel}
       </label>
@@ -521,7 +545,11 @@ function ChangeVideo({ party, onDone, autoFocus }: { party: Party; onDone: () =>
           {t.switchVideo}
         </button>
       </div>
-      {bad && <p className="note note-error">{t.badLink}</p>}
+      {badPop.mounted && (
+        <p className="note note-error" data-leaving={badPop.leaving ? '' : undefined}>
+          {t.badLink}
+        </p>
+      )}
     </form>
   )
 }

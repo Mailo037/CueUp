@@ -481,12 +481,18 @@ a {
     opacity 0.15s ease,
     transform 0.2s ease;
 }
-[data-tip]:hover::before,
 [data-tip]:focus-visible::before,
 [data-tip][data-tip-show]::before {
   opacity: 1;
   transform: none;
   transition-delay: 0.3s;
+}
+@media (hover: hover) {
+  [data-tip]:hover::before {
+    opacity: 1;
+    transform: none;
+    transition-delay: 0.3s;
+  }
 }
 [data-tip][data-tip-show]::before {
   transition-delay: 0s;
@@ -2285,9 +2291,17 @@ a {
   place-items: center;
   color: var(--fg);
   opacity: 0.75;
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease,
+    filter 0.25s var(--ease, ease);
 }
 .code-reveal:hover .code-eye {
   opacity: 1;
+}
+.code-reveal[data-shown] .code-eye {
+  opacity: 0;
+  filter: blur(4px);
 }
 
 .check {
@@ -2524,13 +2538,17 @@ a {
   }
   .page.room .screen-empty {
     min-height: 0;
+    padding: 20px 16px;
     border-bottom: var(--bw) solid var(--line);
   }
   .page.room .stage-bar {
     flex-wrap: nowrap;
-    gap: 12px;
+    gap: 8px;
     padding: 8px 16px;
     border-bottom: var(--bw) solid var(--line);
+  }
+  .page.room .stage-bar .status {
+    white-space: nowrap;
   }
   .page.room .stage-info {
     flex: 1;
@@ -2567,6 +2585,9 @@ a {
   .page.room .playlist-btn[aria-expanded='true'] {
     background: var(--surface-2);
   }
+  .page.room .stage-actions .next-btn {
+    display: none;
+  }
   .page.room .stage-actions .change-btn {
     width: var(--control-h-sm);
     padding: 0;
@@ -2580,7 +2601,7 @@ a {
     clip: rect(0 0 0 0);
     white-space: nowrap;
   }
-  .page.room .change {
+  .page.room .stage > .change {
     padding: 12px 16px;
     border-bottom: var(--bw) solid var(--line);
   }
@@ -2589,6 +2610,7 @@ a {
   }
   .page.room .change .field-row .input {
     flex: 1;
+    min-width: 0;
   }
   .page.room .stage > .playlist {
     margin-top: 0;
@@ -2717,8 +2739,93 @@ a {
   }
 }
 
-/* Phone turned sideways: video left, chat right */
-@media (max-width: 960px) and (orientation: landscape) and (max-height: 600px) {
+/* Narrow phones: keep topbar roomy even with Host + Share buttons, and anchor menus to the viewport edge */
+@media (max-width: 560px) {
+  .page.room > .topbar {
+    --icon-btn: 34px;
+    gap: 6px;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 8px
+      max(12px, env(safe-area-inset-left, 0px));
+  }
+  .page.room .topbar-end {
+    gap: 4px;
+  }
+  .page.room .ticket-code {
+    padding: 6px 10px;
+    font-size: 0.875rem;
+  }
+  .topbar .picker {
+    position: static;
+  }
+  .topbar .picker-menu,
+  .topbar .rules-menu {
+    right: max(12px, env(safe-area-inset-right, 0px));
+    top: calc(100% + 4px);
+  }
+}
+
+/* Portrait phone with on-screen keyboard open: keep top area compact so chat and inputs stay usable */
+@media (max-width: 559px) and (max-height: 540px) {
+  .page.room > .topbar {
+    padding-block: calc(4px + env(safe-area-inset-top, 0px)) 4px;
+  }
+  .page.room .screen:not(.screen-empty) {
+    aspect-ratio: auto;
+    height: min(26dvh, 132px);
+  }
+  .page.room .screen-empty {
+    padding: 12px 16px;
+  }
+  .page.room .screen-empty .empty {
+    gap: 8px;
+  }
+  .page.room .screen-empty .empty-title {
+    font-size: 1.2rem;
+  }
+  .page.room .screen-empty .empty > p:not(.note) {
+    display: none;
+  }
+  .page.room .stage-bar {
+    padding: 6px 16px;
+  }
+  .page.room .invite {
+    display: none;
+  }
+  .page.room .stage > .playlist {
+    max-height: 46dvh;
+    padding: 8px 16px;
+  }
+  .page.room .stage > .playlist .pl-head {
+    margin-bottom: 6px;
+  }
+  .page.room .room-main:has(> .stage > .playlist:not([data-leaving])) > .stage {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .page.room .room-main:has(> .stage > .playlist:not([data-leaving])) .stage > .playlist {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    border-bottom: 0;
+  }
+  .page.room .room-main:has(> .stage > .playlist:not([data-leaving])) > .side {
+    display: none;
+  }
+  .page.room .people-open:has(> .people:not([data-leaving])) .people {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    border-bottom: 0;
+  }
+  .page.room .people-open:has(> .people:not([data-leaving])) .chat {
+    display: none;
+  }
+}
+
+/* Phone turned sideways: video left, chat right (min-width guards against portrait keyboards shrinking height) */
+@media (max-width: 960px) and (min-width: 560px) and (orientation: landscape) and (max-height: 600px) {
   .page.room > .topbar {
     padding-block: calc(4px + env(safe-area-inset-top, 0px)) 4px;
   }
@@ -2736,6 +2843,10 @@ a {
     flex: 1;
     min-height: 0;
     aspect-ratio: auto;
+  }
+  .page.room .stage > .playlist {
+    max-height: 54%;
+    border-bottom: 0;
   }
   .page.room .side {
     min-height: 0;
@@ -2880,12 +2991,12 @@ a {
     }
   }
 
-  /* Page changes */
-  [data-design='klar']::view-transition-old(root) {
-    animation: 0.26s var(--ease) both k-out;
+  /* Page, NameGate, and layout changes */
+  [data-design]::view-transition-old(root) {
+    animation: 0.26s var(--ease, cubic-bezier(0.16, 1, 0.3, 1)) both k-out;
   }
-  [data-design='klar']::view-transition-new(root) {
-    animation: 0.5s var(--ease) both k-in;
+  [data-design]::view-transition-new(root) {
+    animation: 0.45s var(--ease, cubic-bezier(0.16, 1, 0.3, 1)) both k-in;
   }
   @keyframes k-out {
     to {
@@ -3008,9 +3119,13 @@ a {
   /* Menus and cards that appear */
   [data-design='klar'] .picker-menu,
   [data-design='klar'] .pop,
-  [data-design='klar'] .mention-list {
+  [data-design='klar'] .mention-list,
+  [data-design='klar'] .feed-new {
     transform-origin: top right;
     animation: k-pop 0.28s var(--ease) backwards;
+  }
+  [data-design='klar'] .feed-new {
+    transform-origin: bottom center;
   }
   [data-design='klar'] .toast {
     animation: k-focus-sm 0.4s var(--ease) backwards;
@@ -3020,8 +3135,20 @@ a {
   }
   [data-design='klar'] .invite,
   [data-design='klar'] .change,
+  [data-design='klar'] .react-tray,
+  [data-design='klar'] .rename,
+  [data-design='klar'] .people-foot,
+  [data-design='klar'] .people-open .people,
   [data-design='klar'] .empty {
-    animation: k-focus-sm 0.6s var(--ease) backwards;
+    animation: k-focus-sm 0.45s var(--ease) backwards;
+  }
+  [data-design='klar'] .note-error,
+  [data-design='klar'] .note-text {
+    display: inline-block;
+    animation: k-focus-sm 0.35s var(--ease) backwards;
+  }
+  [data-design='klar'] .note-error {
+    display: block;
   }
   [data-design='klar'] .screen-banner,
   [data-design='klar'] .screen-error {
@@ -3047,7 +3174,7 @@ a {
     animation: k-focus-sm 0.45s var(--ease) backwards;
   }
   [data-design='klar'] .stage > .playlist {
-    animation: k-focus-sm 0.6s var(--ease) backwards;
+    animation: k-focus-sm 0.45s var(--ease) backwards;
   }
   [data-design='klar'] .status-live .status-dot {
     animation: k-ring 2.4s var(--ease) infinite;
@@ -3071,5 +3198,63 @@ a {
     background-clip: text;
     color: transparent;
     animation: k-shimmer 1.8s linear infinite;
+  }
+
+  /* Blur-out exit animations (paired with blur-in, non-blocking via pointer-events: none) */
+  @keyframes k-focus-out {
+    to {
+      opacity: 0;
+      filter: blur(8px);
+      transform: translateY(5px);
+    }
+  }
+  @keyframes k-pop-out {
+    to {
+      opacity: 0;
+      filter: blur(8px);
+      transform: scale(0.95);
+    }
+  }
+
+  [data-tip]::before {
+    filter: blur(4px);
+    transition:
+      opacity 0.18s ease,
+      transform 0.2s ease,
+      filter 0.2s ease;
+  }
+  [data-tip]:focus-visible::before,
+  [data-tip][data-tip-show]::before {
+    filter: blur(0);
+  }
+  @media (hover: hover) {
+    [data-tip]:hover::before {
+      filter: blur(0);
+    }
+  }
+
+  [data-leaving] {
+    pointer-events: none !important;
+  }
+  [data-design] .picker-menu[data-leaving],
+  [data-design] .pop[data-leaving],
+  [data-design] .mention-list[data-leaving],
+  [data-design] .screen-banner[data-leaving],
+  [data-design] .screen-error[data-leaving],
+  [data-design] .feed-new[data-leaving] {
+    animation: k-pop-out 0.2s cubic-bezier(0.4, 0, 1, 1) forwards;
+  }
+  [data-design] .toast[data-leaving],
+  [data-design] .invite[data-leaving],
+  [data-design] .change[data-leaving],
+  [data-design] .react-tray[data-leaving],
+  [data-design] .rename[data-leaving],
+  [data-design] .person[data-leaving],
+  [data-design] .note[data-leaving],
+  [data-design] .note-text[data-leaving],
+  [data-design] .pl-item[data-leaving],
+  [data-design] .stage > .playlist[data-leaving],
+  [data-design] .people-open .people[data-leaving] {
+    animation: k-focus-out 0.2s cubic-bezier(0.4, 0, 1, 1) forwards;
   }
 }

@@ -95,15 +95,16 @@ Die Animationen stehen am Ende von `src/styles/app.css` unter „Klar in motion�
 | `k-focus` | Blur 12 px → 0, 10 px nach oben, ausblenden → einblenden | 0,6–0,9 s | Seitenteile, Startseiten-Titel Wort für Wort |
 | `k-focus-sm` | Blur 6 px, 5 px nach oben | 0,45 s | Chat-Nachrichten, Leute, Hinweise |
 | `k-pop` | Blur 8 px, Größe 96 % → 100 % | 0,3–0,8 s | Menüs, Karten, Mini-Fenster |
+| `k-focus-out` / `k-pop-out` | Blur 0 → 8 px, ausblenden (`pointer-events: none`) | 0,2 s | Menüs, Popups, Hinweise, gelöschte Zeilen, Drawer |
 | `k-swap` | Blur 4 px → 0 | 0,35 s | Text oder Icon, das sich ändert (Kopiert, Status) |
 | `k-ring` | Ring um den Live-Punkt | 2,4 s, Schleife | Status „im Raum“ |
-| View Transition | alte Seite verschwimmt, neue wird scharf | 0,26 s / 0,5 s | Seitenwechsel |
+| View Transition | alte Ansicht verschwimmt, neue wird scharf | 0,26 s / 0,5 s | Seiten-, NameGate- und Layoutwechsel |
 
 Regeln:
 
-- Kurve: `cubic-bezier(0.16, 1, 0.3, 1)` (schnell los, weich aus).
-- Nur beim Erscheinen animieren, nie beim Verschwinden warten lassen.
-- `animation-fill-mode: backwards`, damit danach kein Filter am Element bleibt.
+- Kurve: `cubic-bezier(0.16, 1, 0.3, 1)` beim Einblenden, `cubic-bezier(0.4, 0, 1, 1)` beim Ausblenden.
+- Ausblenden blockiert nie (`pointer-events: none` und kurz, 0,2 s).
+- `animation-fill-mode: backwards` beim Einblenden, damit danach kein Filter am Element bleibt.
 - Blur höchstens 12 px und nur auf kleinen bis mittleren Flächen.
 - Knöpfe: beim Drüberfahren 1 px hoch, beim Klicken auf 97 % drücken.
 - Bei „Bewegung reduzieren“ gibt es keine Animation. Alles steht im Block `@media (prefers-reduced-motion: no-preference)`.

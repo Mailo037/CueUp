@@ -1,17 +1,22 @@
-import { useState, type DragEvent, type FormEvent } from 'react'
+import { useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { t } from '../copy'
 import { parseMedia, sameMedia } from '../lib/media'
 import { cachedTitle, fetchTitle, useVideoTitle } from '../lib/meta'
 import { timecode } from '../lib/time'
 import { MAX_PLAYLIST, type PartyLike, type PlaylistItem, type Snapshot } from '../sync/party'
 import { IconChevronDown, IconChevronUp, IconFilm, IconPlay, IconPlaylist, IconPlus, IconSkipNext, IconTrash } from './Icons'
+import { useExitList, usePresence } from './motion'
 
-export function Playlist({ party, snap }: { party: PartyLike; snap: Snapshot }) {
+export function Playlist({ party, snap, leaving }: { party: PartyLike; snap: Snapshot; leaving?: boolean }) {
   const { playlist, state, can } = snap
   const [link, setLink] = useState('')
   const [error, setError] = useState<'bad' | 'full' | null>(null)
+  const lastError = useRef<'bad' | 'full' | null>(null)
+  if (error) lastError.current = error
+  const errorPop = usePresence(error !== null, 200)
   const [dragId, setDragId] = useState<string | null>(null)
   const [overId, setOverId] = useState<string | null>(null)
+  const rows = useExitList(playlist, 220)
 
   const activeId =
     state.queueId && playlist.some((x) => x.id === state.queueId)
@@ -44,7 +49,7 @@ export function Playlist({ party, snap }: { party: PartyLike; snap: Snapshot }) 
   }
 
   return (
-    <section className="playlist" aria-label={t.playlist}>
+    <section className="playlist" aria-label={t.playlist} data-leaving={leaving ? '' : undefined}>
       <div className="pl-head">
         <h2 className="side-title">
           {t.playlist} {playlist.length > 0 && <span className="count">{playlist.length}</span>}
@@ -64,46 +69,51 @@ export function Playlist({ party, snap }: { party: PartyLike; snap: Snapshot }) 
 
       <div className="pl-wrap">
         <ol className="pl-list">
-          {playlist.length === 0 && (
+          {rows.length === 0 && (
             <li className="feed-empty">
               <IconPlaylist size={22} />
               <span>{t.playlistEmpty}</span>
             </li>
           )}
-          {playlist.map((item, i) => (
-            <PlaylistRow
-              key={item.id}
-              item={item}
-              index={i}
-              total={playlist.length}
-              active={item.id === activeId}
-              canEdit={can.media}
-              dragging={dragId === item.id}
-              dropTarget={overId === item.id && dragId !== item.id}
-              onPlay={() => party.playFromPlaylist(item.id)}
-              onRemove={() => party.removeFromPlaylist(item.id)}
-              onMove={(to) => party.movePlaylistItem(item.id, to)}
-              onDragStart={(e) => {
-                e.dataTransfer.effectAllowed = 'move'
-                e.dataTransfer.setData('text/plain', item.id)
-                setDragId(item.id)
-              }}
-              onDragOver={(e) => {
-                if (!dragId || dragId === item.id) return
-                e.preventDefault()
-                e.dataTransfer.dropEffect = 'move'
-                if (overId !== item.id) setOverId(item.id)
-              }}
-              onDrop={(e) => {
-                e.preventDefault()
-                onDropRow(i)
-              }}
-              onDragEnd={() => {
-                setDragId(null)
-                setOverId(null)
-              }}
-            />
-          ))}
+          {rows.map(({ item, leaving: rowLeaving }) => {
+            const liveIdx = playlist.findIndex((x) => x.id === item.id)
+            const idx = liveIdx >= 0 ? liveIdx : 0
+            return (
+              <PlaylistRow
+                key={item.id}
+                item={item}
+                index={idx}
+                total={playlist.length}
+                active={!rowLeaving && item.id === activeId}
+                leaving={rowLeaving}
+                canEdit={can.media && !rowLeaving}
+                dragging={dragId === item.id}
+                dropTarget={overId === item.id && dragId !== item.id}
+                onPlay={() => party.playFromPlaylist(item.id)}
+                onRemove={() => party.removeFromPlaylist(item.id)}
+                onMove={(to) => party.movePlaylistItem(item.id, to)}
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = 'move'
+                  e.dataTransfer.setData('text/plain', item.id)
+                  setDragId(item.id)
+                }}
+                onDragOver={(e) => {
+                  if (!dragId || dragId === item.id) return
+                  e.preventDefault()
+                  e.dataTransfer.dropEffect = 'move'
+                  if (overId !== item.id) setOverId(item.id)
+                }}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  if (liveIdx >= 0) onDropRow(liveIdx)
+                }}
+                onDragEnd={() => {
+                  setDragId(null)
+                  setOverId(null)
+                }}
+              />
+            )
+          })}
         </ol>
       </div>
 
@@ -137,7 +147,11 @@ export function Playlist({ party, snap }: { party: PartyLike; snap: Snapshot }) 
           <IconPlus />
         </button>
       </form>
-      {error && <p className="note note-error pl-note">{error === 'full' ? t.playlistFull : t.badLink}</p>}
+      {errorPop.mounted && (
+        <p className="note note-error pl-note" data-leaving={errorPop.leaving ? '' : undefined}>
+          {(error ?? lastError.current) === 'full' ? t.playlistFull : t.badLink}
+        </p>
+      )}
     </section>
   )
 }
@@ -147,6 +161,7 @@ function PlaylistRow({
   index,
   total,
   active,
+  leaving,
   canEdit,
   dragging,
   dropTarget,
@@ -162,6 +177,7 @@ function PlaylistRow({
   index: number
   total: number
   active: boolean
+  leaving: boolean
   canEdit: boolean
   dragging: boolean
   dropTarget: boolean
@@ -186,6 +202,7 @@ function PlaylistRow({
   return (
     <li
       className={cls}
+      data-leaving={leaving ? '' : undefined}
       draggable={canEdit && total > 1}
       onDragStart={onDragStart}
       onDragOver={onDragOver}
