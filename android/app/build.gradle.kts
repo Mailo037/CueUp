@@ -21,8 +21,8 @@ android {
         applicationId = "app.cueup"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.2.0"
+        versionCode = 6
+        versionName = "1.3.0"
         buildConfigField("String", "SITE_URL", "\"$siteUrl\"")
         manifestPlaceholders["siteHost"] = siteUrl.removePrefix("https://")
     }

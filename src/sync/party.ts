@@ -12,7 +12,7 @@
 // Host and rules: whoever started the party holds a private key. Only the host can change the
 // rules (who may chat, pause, seek ...), take rights from single people, kick or ban. Rules and
 // kicks are signed, and every device checks them and ignores what someone isn't allowed to do.
-import { cleanFileName, fileType, sanitizeMedia, type Media } from '../lib/media'
+import { cleanFileName, fileType, sameMedia, sanitizeMedia, type Media } from '../lib/media'
 import { randomId } from '../lib/code'
 import { OPEN, PERMS, cleanPolicy, kickData, policyData, type Perm, type Policy } from './rules'
 import { FileShare, type FileSource } from './files'
@@ -32,6 +32,16 @@ export interface PlayState {
   rate: number
   rev: number
   by: string
+  queueId?: string | null
+}
+
+export interface PlaylistItem {
+  id: string
+  media: Media
+  start: number
+  title?: string
+  addedBy: string
+  addedName: string
 }
 
 export interface Member {
@@ -49,7 +59,8 @@ export interface Member {
 }
 
 export type RuleEvent = `${Perm}-${'on' | 'off'}`
-export type FeedEvent = 'joined' | 'left' | 'removed' | Action | RuleEvent
+export type PlaylistEvent = 'pl-add' | 'pl-del'
+export type FeedEvent = 'joined' | 'left' | 'removed' | Action | RuleEvent | PlaylistEvent
 
 export type FeedItem =
   | { id: string; type: 'chat'; from: string; name: string; color: string; text: string; ts: number; mentions?: string[] }
@@ -61,6 +72,7 @@ export interface Snapshot {
   selfId: string
   status: Status
   state: PlayState
+  playlist: PlaylistItem[]
   members: Member[]
   feed: FeedItem[]
   /** `me`: you are the host. `fp`: short id of the host's key, for party links. */
@@ -95,6 +107,11 @@ export interface PartyLike {
   react(emoji: string): void
   setName(name: string): void
   onReaction(cb: (r: Reaction) => void): () => void
+  addToPlaylist(media: Media, start?: number, title?: string): PlaylistItem | null
+  removeFromPlaylist(id: string): boolean
+  movePlaylistItem(id: string, toIndex: number): boolean
+  playFromPlaylist(id: string): boolean
+  playNext(): boolean
   /** Host only: what everyone may do. */
   setAllow(perm: Perm, on: boolean): void
   /** Host only: take a right from one person (`denied` true) or give it back. */
@@ -129,6 +146,10 @@ const SETTLE_MS = 2500
 const MAX_FEED = 200
 const MAX_CHAT = 500
 const MAX_NAME = 24
+export const MAX_PLAYLIST = 100
+const MAX_TITLE = 120
+
+type PlaylistAction = 'pl-add' | 'pl-del' | 'pl-move'
 
 type Wire =
   | { t: 'hi'; name: string; color: string; dev: string }
@@ -140,6 +161,7 @@ type Wire =
   | { t: 'chat'; id: string; text: string; ts: number; men?: string[] }
   | { t: 'hist'; items: { id: string; from: string; name: string; color: string; text: string; ts: number; mentions?: string[] }[] }
   | { t: 're'; e: string }
+  | { t: 'pl'; items: PlaylistItem[]; rev: number; by: string; act?: PlaylistAction }
 
 export interface PartyOptions {
   name: string
@@ -165,10 +187,42 @@ const num = (v: unknown, min = -Infinity, max = Infinity): number | null =>
 
 export const cleanName = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME) : '')
 
+const cleanTitle = (v: unknown): string | undefined => {
+  if (typeof v !== 'string') return undefined
+  const s = v.replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE)
+  return s || undefined
+}
+
 const idList = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length <= 64).slice(0, 20) : []
 
 const cleanColor = (v: unknown): string => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : COLORS[0])
+
+function sanitizePlaylist(raw: unknown): PlaylistItem[] | null {
+  if (!Array.isArray(raw)) return null
+  const out: PlaylistItem[] = []
+  const seen = new Set<string>()
+  for (const it of raw.slice(0, MAX_PLAYLIST)) {
+    if (!it || typeof it !== 'object') continue
+    const o = it as Record<string, unknown>
+    const id = typeof o.id === 'string' ? o.id.trim().slice(0, 24) : ''
+    if (!id || seen.has(id)) continue
+    const media = sanitizeMedia(o.media)
+    if (!media) continue
+    seen.add(id)
+    const item: PlaylistItem = {
+      id,
+      media,
+      start: num(o.start, 0, 1e7) ?? 0,
+      addedBy: typeof o.addedBy === 'string' ? o.addedBy.slice(0, 64) : '',
+      addedName: cleanName(o.addedName) || '?',
+    }
+    const title = cleanTitle(o.title)
+    if (title) item.title = title
+    out.push(item)
+  }
+  return out
+}
 
 export class Party {
   readonly selfId: string
@@ -176,6 +230,9 @@ export class Party {
   private now: () => number
   private st: PlayState
   private anchor: number
+  private playlist: PlaylistItem[] = []
+  private plRev = 0
+  private plBy = ''
   private me: { name: string; color: string }
   private members = new Map<string, Member>()
   private feed: FeedItem[] = []
@@ -209,7 +266,7 @@ export class Party {
     this.selfId = transport.selfId
     this.now = opts.now ?? (() => performance.now())
     this.me = { name: cleanName(opts.name) || 'Gast', color: cleanColor(opts.color) }
-    this.st = { media: opts.media ?? null, playing: false, position: opts.start ?? 0, rate: 1, rev: 0, by: '' }
+    this.st = { media: opts.media ?? null, playing: false, position: opts.start ?? 0, rate: 1, rev: 0, by: '', queueId: null }
     this.anchor = this.now()
     this.dev = (opts.device ?? '').slice(0, 32) || randomId(16)
     this.room = opts.room ?? ''
@@ -307,7 +364,7 @@ export class Party {
   }
   setMedia(media: Media, start = 0): boolean {
     if (!this.allowed('media')) return false
-    this.commit({ media, position: start, playing: false }, 'media')
+    this.commit({ media, position: start, playing: false, queueId: null }, 'media')
     return true
   }
 
@@ -329,9 +386,81 @@ export class Party {
     return true
   }
 
-  /** The video ended here. Keep it quiet: everyone reaches the end on their own. */
+
+  addToPlaylist(media: Media, start = 0, title?: string): PlaylistItem | null {
+    if (!this.allowed('media') || this.playlist.length >= MAX_PLAYLIST) return null
+    const clean = sanitizeMedia(media)
+    if (!clean) return null
+    const item: PlaylistItem = {
+      id: randomId(10),
+      media: clean,
+      start: Math.max(0, Number.isFinite(start) ? start : 0),
+      addedBy: this.selfId,
+      addedName: this.me.name,
+    }
+    const t = cleanTitle(title)
+    if (t) item.title = t
+    this.commitPlaylist([...this.playlist, item], 'pl-add')
+    if (!this.st.media) this.commit({ media: item.media, position: item.start, playing: false, queueId: item.id }, 'media')
+    return item
+  }
+
+  removeFromPlaylist(id: string): boolean {
+    if (!this.allowed('media')) return false
+    if (!this.playlist.some((x) => x.id === id)) return false
+    this.commitPlaylist(
+      this.playlist.filter((x) => x.id !== id),
+      'pl-del',
+    )
+    return true
+  }
+
+  movePlaylistItem(id: string, toIndex: number): boolean {
+    if (!this.allowed('media')) return false
+    const from = this.playlist.findIndex((x) => x.id === id)
+    if (from === -1) return false
+    const to = Math.max(0, Math.min(this.playlist.length - 1, Math.round(toIndex)))
+    if (from === to) return true
+    const next = [...this.playlist]
+    const [item] = next.splice(from, 1)
+    next.splice(to, 0, item)
+    this.commitPlaylist(next, 'pl-move')
+    return true
+  }
+
+  playFromPlaylist(id: string): boolean {
+    if (!this.allowed('media')) return false
+    const item = this.playlist.find((x) => x.id === id)
+    if (!item) return false
+    this.commit({ media: item.media, position: item.start, playing: true, queueId: item.id }, 'media')
+    return true
+  }
+
+  nextPlaylistItem(): PlaylistItem | null {
+    if (!this.playlist.length) return null
+    if (this.st.queueId) {
+      const idx = this.playlist.findIndex((x) => x.id === this.st.queueId)
+      if (idx >= 0) return this.playlist[idx + 1] ?? null
+    } else if (this.st.media) {
+      const idx = this.playlist.findIndex((x) => sameMedia(x.media, this.st.media))
+      if (idx >= 0) return this.playlist[idx + 1] ?? null
+    }
+    return this.playlist[0] ?? null
+  }
+
+  playNext(): boolean {
+    const next = this.nextPlaylistItem()
+    return next ? this.playFromPlaylist(next.id) : false
+  }
+
+  /** The video ended here. Advance the playlist if one is queued; otherwise stop quietly. */
   ended(at: number) {
     if (!this.st.playing) return
+    const next = this.nextPlaylistItem()
+    if (next && this.canAdvance()) {
+      this.commit({ media: next.media, position: next.start, playing: true, queueId: next.id }, 'media')
+      return
+    }
     this.st = { ...this.st, playing: false, position: at }
     this.anchor = this.now()
     this.rebuild()
@@ -536,6 +665,28 @@ export class Party {
     return rev > this.st.rev || (rev === this.st.rev && by > this.st.by)
   }
 
+  private plWins(rev: number, by: string): boolean {
+    return rev > this.plRev || (rev === this.plRev && by > this.plBy)
+  }
+
+  private commitPlaylist(items: PlaylistItem[], act: PlaylistAction) {
+    this.playlist = items
+    this.plRev += 1
+    this.plBy = this.selfId
+    this.t.send({ t: 'pl', items: this.playlist, rev: this.plRev, by: this.plBy, act } satisfies Wire)
+    if (act === 'pl-add' || act === 'pl-del') this.logEvent(this.selfId, act, this.expected())
+    this.rebuild()
+  }
+
+  /** Only one peer advances when a video ends, so nobody skips twice. */
+  private canAdvance(): boolean {
+    if (this.removed || !this.can(this.selfId, 'media')) return false
+    if (this.ident) return true
+    if (this.policy && this.members.has(this.policy.host)) return false
+    for (const id of this.members.keys()) if (id < this.selfId && this.can(id, 'media')) return false
+    return true
+  }
+
   private latency(peer: string): number {
     const rtt = this.members.get(peer)?.rtt
     return (rtt ?? 80) / 2
@@ -552,12 +703,18 @@ export class Party {
     this.t.send({ t: 'st', ...this.st, position: this.expected() } satisfies Wire, to)
   }
 
+  private sendPlaylist(to: string) {
+    if (!this.playlist.length && this.plRev === 0) return
+    this.t.send({ t: 'pl', items: this.playlist, rev: this.plRev, by: this.plBy } satisfies Wire, to)
+  }
+
   private onJoin(id: string) {
     if (this.blocked.has(id) || this.closed) return
     this.t.send(this.hello(), id)
     // Pass the rules on, so newcomers get them even when the host is away.
     if (this.polEnv) this.t.send({ t: 'pol', ...this.polEnv } satisfies Wire, id)
     this.sendState(id)
+    this.sendPlaylist(id)
     if (this.isLeader(id)) {
       const items = this.feed
         .filter((f): f is Extract<FeedItem, { type: 'chat' }> => f.type === 'chat')
@@ -658,7 +815,8 @@ export class Party {
           const need = this.needs(media, msg.playing, position, rate)
           if (need && !this.can(from, need)) return
         }
-        this.st = { media, playing: msg.playing, position, rate, rev, by: msg.by }
+        const queueId = typeof msg.queueId === 'string' && msg.queueId ? msg.queueId.slice(0, 24) : null
+        this.st = { media, playing: msg.playing, position, rate, rev, by: msg.by, queueId }
         this.anchor = this.now() - this.latency(from)
         const act = msg.act
         if (act === 'play' || act === 'pause' || act === 'seek' || act === 'media' || act === 'rate') {
@@ -686,6 +844,7 @@ export class Party {
       }
       case 'ask':
         this.sendState(from)
+        this.sendPlaylist(from)
         return
       case 'chat': {
         const text = typeof msg.text === 'string' ? msg.text.trim().slice(0, MAX_CHAT) : ''
@@ -732,6 +891,24 @@ export class Party {
           this.emitReaction(msg.e, from)
         }
         return
+      case 'pl': {
+        const rev = num(msg.rev, 0)
+        if (rev === null || typeof msg.by !== 'string') return
+        if (!this.plWins(rev, msg.by)) return
+        if (typeof msg.act === 'string' || (msg.by === from && this.plRev > 0)) {
+          if (!this.can(from, 'media')) return
+        }
+        const items = sanitizePlaylist(msg.items)
+        if (!items) return
+        this.playlist = items
+        this.plRev = rev
+        this.plBy = msg.by
+        if (msg.act === 'pl-add' || msg.act === 'pl-del') {
+          this.logEvent(msg.by, msg.act, this.expected())
+        }
+        this.rebuild()
+        return
+      }
     }
   }
 
@@ -826,6 +1003,7 @@ export class Party {
       selfId: this.selfId,
       status: this.status,
       state: { ...this.st },
+      playlist: [...this.playlist],
       members: [self, ...others],
       feed: [...this.feed],
       host: { me: !!this.ident, fp: this.hostFp },

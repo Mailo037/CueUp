@@ -115,11 +115,109 @@ describe('Party', () => {
     await flush()
     evil.send({ t: 'st', media: { kind: 'file', url: 'javascript:alert(1)' }, playing: true, position: 1, rate: 1, rev: 99, by: 'z' })
     evil.send({ t: 'hi', name: '<b>' + 'x'.repeat(100), color: 'red' })
+    evil.send({
+      t: 'pl',
+      rev: 50,
+      by: 'z',
+      items: [
+        { id: 'bad', media: { kind: 'file', url: 'javascript:alert(1)' }, start: 0, addedBy: 'z', addedName: 'Evil' },
+        { id: 'ok1', media: yt, start: 12, addedBy: 'z', addedName: '<b>Evil' },
+      ],
+    })
     await flush()
     expect(a.state.rev).toBe(0)
     const z = a.getSnapshot().members.find((m) => m.id === 'z')
     expect(z?.name.length).toBeLessThanOrEqual(24)
     expect(z?.color).toMatch(/^#/)
+    expect(a.getSnapshot().playlist).toHaveLength(1)
+    expect(a.getSnapshot().playlist[0].id).toBe('ok1')
+  })
+
+  it('syncs playlist add, reorder, play and delete across peers', async () => {
+    const hub = new Hub()
+    const a = make(hub, 'a', 'Lena')
+    const b = make(hub, 'b', 'Tom')
+    const yt2 = { kind: 'youtube' as const, id: '9bZkp7q19f0', url: 'https://www.youtube.com/watch?v=9bZkp7q19f0' }
+    const yt3 = { kind: 'file' as const, url: 'https://example.com/clip.mp4' }
+    await flush()
+
+    const first = a.addToPlaylist(yt2, 15, 'Song 2')
+    const second = a.addToPlaylist(yt3, 0)
+    await flush()
+    expect(first).not.toBeNull()
+    expect(second).not.toBeNull()
+    expect(b.getSnapshot().playlist.map((x) => x.id)).toEqual([first!.id, second!.id])
+
+    b.movePlaylistItem(second!.id, 0)
+    await flush()
+    expect(a.getSnapshot().playlist.map((x) => x.id)).toEqual([second!.id, first!.id])
+
+    a.playFromPlaylist(first!.id)
+    await flush()
+    expect(b.state.media).toEqual(yt2)
+    expect(b.state.playing).toBe(true)
+    expect(b.state.queueId).toBe(first!.id)
+    expect(b.expected()).toBeCloseTo(15, 0)
+
+    b.removeFromPlaylist(second!.id)
+    await flush()
+    expect(a.getSnapshot().playlist.map((x) => x.id)).toEqual([first!.id])
+    const events = a.getSnapshot().feed.filter((f) => f.type === 'event').map((f) => (f.type === 'event' ? f.event : ''))
+    expect(events).toContain('pl-add')
+    expect(events).toContain('pl-del')
+  })
+
+  it('brings late joiners up to date with the playlist and loads first item on empty room', async () => {
+    const hub = new Hub()
+    const a = make(hub, 'a', 'Lena', null as never)
+    await flush()
+    const added = a.addToPlaylist(yt, 5)
+    expect(added).not.toBeNull()
+    expect(a.state.media).toEqual(yt)
+    expect(a.state.queueId).toBe(added!.id)
+
+    const c = make(hub, 'c', 'Max', null as never)
+    await flush()
+    await flush()
+    expect(c.getSnapshot().playlist.map((x) => x.id)).toEqual([added!.id])
+    expect(c.state.media).toEqual(yt)
+  })
+
+  it('auto-advances through the playlist when a video ends without skipping twice', async () => {
+    const hub = new Hub()
+    const a = make(hub, 'a', 'Lena')
+    const b = make(hub, 'b', 'Tom')
+    const yt2 = { kind: 'youtube' as const, id: '9bZkp7q19f0', url: 'https://www.youtube.com/watch?v=9bZkp7q19f0' }
+    const yt3 = { kind: 'file' as const, url: 'https://example.com/clip.mp4' }
+    await flush()
+
+    const q2 = a.addToPlaylist(yt2, 0)!
+    const q3 = a.addToPlaylist(yt3, 0)!
+    a.play(100)
+    await flush()
+
+    // Both reach the end at the same time: only the leader advances, so we land on yt2 (not yt3).
+    a.ended(120)
+    b.ended(120)
+    await flush()
+    expect(a.state.media).toEqual(yt2)
+    expect(b.state.media).toEqual(yt2)
+    expect(a.state.queueId).toBe(q2.id)
+    expect(b.state.playing).toBe(true)
+
+    // Next end advances to yt3.
+    a.ended(180)
+    b.ended(180)
+    await flush()
+    expect(b.state.media).toEqual(yt3)
+    expect(b.state.queueId).toBe(q3.id)
+
+    // Final video ends: playback stops cleanly.
+    a.ended(90)
+    b.ended(90)
+    await flush()
+    expect(a.state.playing).toBe(false)
+    expect(b.state.playing).toBe(false)
   })
 })
 

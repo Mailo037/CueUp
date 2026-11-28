@@ -3,6 +3,7 @@ import { t } from '../copy'
 import { PERMS, type Member, type PartyLike, type Policy } from '../sync/party'
 import { IconBan, IconCrown, IconMore, IconUserX } from './Icons'
 import { inkOn } from './ink'
+import { useExitList, usePresence } from './motion'
 
 /**
  * Everyone in the room, side by side. Your own name can be changed below the list.
@@ -13,15 +14,19 @@ export function People({
   members,
   policy,
   isHost,
+  leaving,
   onRename,
 }: {
   party: PartyLike
   members: Member[]
   policy: Policy | null
   isHost: boolean
+  leaving?: boolean
   onRename: (n: string) => void
 }) {
   const [editing, setEditing] = useState(false)
+  const renamePop = usePresence(editing, 200)
+  const rows = useExitList(members, 220)
   const self = members.find((m) => m.self)
   const [name, setName] = useState(self?.name ?? '')
 
@@ -34,13 +39,13 @@ export function People({
   }
 
   return (
-    <section className="people" aria-labelledby="people-title">
+    <section className="people" aria-labelledby="people-title" data-leaving={leaving ? '' : undefined}>
       <h2 id="people-title" className="side-title">
         {t.people} <span className="count">{members.length}</span>
       </h2>
       <ul className="people-list">
-        {members.map((m) => (
-          <li key={m.id} className="person">
+        {rows.map(({ item: m, leaving: rowLeaving }) => (
+          <li key={m.id} className="person" data-leaving={rowLeaving ? '' : undefined}>
             <span className="avatar" style={{ background: m.color, color: inkOn(m.color) }} aria-hidden="true">
               {m.name.slice(0, 1).toUpperCase()}
             </span>
@@ -53,12 +58,12 @@ export function People({
               </span>
             )}
             {isHost && !m.self && m.deny.length > 0 && <span className="tag">{t.limited}</span>}
-            {isHost && !m.self && <MemberMenu party={party} member={m} policy={policy} />}
+            {isHost && !m.self && !rowLeaving && <MemberMenu party={party} member={m} policy={policy} />}
           </li>
         ))}
       </ul>
-      {editing ? (
-        <form className="rename" onSubmit={save}>
+      {renamePop.mounted ? (
+        <form className="rename" onSubmit={save} data-leaving={renamePop.leaving ? '' : undefined}>
           <label htmlFor="rename" className="sr-only">
             {t.gateLabel}
           </label>
@@ -115,7 +120,10 @@ const MENU_W = 272
 
 function MemberMenu({ party, member, policy }: { party: PartyLike; member: Member; policy: Policy | null }) {
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
+  const lastPos = useRef<{ top: number; left: number }>({ top: 0, left: 0 })
+  if (pos) lastPos.current = pos
   const open = pos !== null
+  const menu = usePresence(open, 200)
   const ref = useDismiss(open, () => setPos(null))
   const label = t.memberMenu(member.name)
   useEffect(() => {
@@ -124,6 +132,7 @@ function MemberMenu({ party, member, policy }: { party: PartyLike; member: Membe
     addEventListener('resize', close)
     return () => removeEventListener('resize', close)
   }, [open])
+  const coords = pos ?? lastPos.current
   return (
     <div className="member-menu-wrap" ref={ref}>
       <button
@@ -143,8 +152,14 @@ function MemberMenu({ party, member, policy }: { party: PartyLike; member: Membe
       >
         <IconMore />
       </button>
-      {pos && (
-        <div className="pop member-menu" role="menu" aria-label={label} style={{ top: pos.top, left: pos.left, width: MENU_W }}>
+      {menu.mounted && (
+        <div
+          className="pop member-menu"
+          role="menu"
+          aria-label={label}
+          data-leaving={menu.leaving ? '' : undefined}
+          style={{ top: coords.top, left: coords.left, width: MENU_W }}
+        >
           <p className="pop-head">
             <b>{member.name}</b>
             {member.dev && (

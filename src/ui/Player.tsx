@@ -8,6 +8,7 @@ import type { PlayerAdapter } from '../player/types'
 import { YouTubeAdapter } from '../player/youtube'
 import type { FileSource, Party } from '../sync/party'
 import { FileButton } from './FilePick'
+import { usePresence } from './motion'
 import { Reactions } from './Reactions'
 
 const mediaKey = (m: Media) => (m.kind === 'youtube' ? 'yt:' + m.id : m.kind === 'local' ? 'local:' + m.id : m.url)
@@ -40,6 +41,8 @@ export function Player({
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState<number | null>(null)
   const [attempt, setAttempt] = useState(0)
+  const lastError = useRef<string | null>(null)
+  if (error) lastError.current = error
   const mine = source?.state === 'mine'
   // A file you share plays straight from your disk; rebuild when that changes.
   const key = mediaKey(media) + (mine ? ':own' : '') + ':' + attempt
@@ -96,48 +99,53 @@ export function Player({
   }, [media.kind, mine, state, error])
 
   const who = owner ?? t.file.someone
-  const note =
+  // What to say about a file from someone's computer, if anything.
+  const fileMsg: { text: string; pick?: boolean; blocking: boolean } | null =
     media.kind !== 'local' || !source
       ? null
-      : source.state === 'waiting'
-        ? t.file.waiting(who)
-        : source.state === 'away'
-          ? t.file.away
-          : null
+      : source.state === 'pick'
+        ? { text: t.file.pickAgain, pick: true, blocking: true }
+        : source.state === 'waiting'
+          ? { text: t.file.waiting(who), blocking: true }
+          : source.state === 'away'
+            ? { text: t.file.away, blocking: true }
+            : loading !== null
+              ? { text: t.file.loading(Math.floor(loading * 100)), blocking: false }
+              : null
+  const lastFile = useRef(fileMsg)
+  if (fileMsg) lastFile.current = fileMsg
+  const filePop = usePresence(fileMsg !== null, 200)
+  const shownFile = fileMsg ?? lastFile.current
+  const fileBlocks = !!fileMsg?.blocking
+  const bannerPop = usePresence(blocked && !error && !fileMsg, 200)
+  const errPop = usePresence(error !== null && !fileBlocks, 200)
+  const shownErr = error ?? lastError.current
 
   return (
     <div className="screen">
       <div className="screen-player" ref={hostRef} />
       <Reactions party={party} />
-      {source?.state === 'pick' && (
-        <div className="screen-banner" role="status">
-          <p>{t.file.pickAgain}</p>
-          <FileButton className="btn btn-primary" label={t.file.pick} onFile={(f) => party.shareFile(f)}>
-            {t.file.pick}
-          </FileButton>
+      {filePop.mounted && shownFile && (
+        <div className="screen-banner" role="status" data-leaving={filePop.leaving ? '' : undefined}>
+          <p>{shownFile.text}</p>
+          {shownFile.pick && (
+            <FileButton className="btn btn-primary" label={t.file.pick} onFile={(f) => party.shareFile(f)}>
+              {t.file.pick}
+            </FileButton>
+          )}
         </div>
       )}
-      {note && source?.state !== 'pick' && (
-        <div className="screen-banner" role="status">
-          <p>{note}</p>
-        </div>
-      )}
-      {loading !== null && !note && (
-        <div className="screen-banner" role="status">
-          <p>{t.file.loading(Math.floor(loading * 100))}</p>
-        </div>
-      )}
-      {blocked && !error && !note && (
-        <div className="screen-banner" role="status">
+      {bannerPop.mounted && (
+        <div className="screen-banner" role="status" data-leaving={bannerPop.leaving ? '' : undefined}>
           <p>{t.blocked}</p>
           <button className="btn btn-primary" type="button" onClick={() => ctlRef.current?.unblock()}>
             {t.watchNow}
           </button>
         </div>
       )}
-      {error && !note && source?.state !== 'pick' && (
-        <div className="screen-error" role="alert">
-          <p>{t.errors[error] ?? t.errors['load-failed']}</p>
+      {errPop.mounted && shownErr && (
+        <div className="screen-error" role="alert" data-leaving={errPop.leaving ? '' : undefined}>
+          <p>{t.errors[shownErr] ?? t.errors['load-failed']}</p>
         </div>
       )}
     </div>

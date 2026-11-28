@@ -1,6 +1,6 @@
 # Versionen
 
-## v1.2.0
+## v1.3.0
 
 **Datei vom PC streamen**
 - Neuer Knopf „Datei vom PC“ auf der Startseite und bei „Anderes Video“.
@@ -11,6 +11,36 @@
 
 **Behoben**
 - Wenn ein Video beim Springen lange lädt, hat CueUp das manchmal für einen eigenen Sprung gehalten und alle ein Stück zurückgeschickt.
+
+## v1.2.1
+
+**Weiches Ausblenden (Blur-out)**
+- Menüs, Popups, Hinweise, Tooltips, Reaktions-Leiste, Umbenennen-Feld und mobile Drawer blenden jetzt weich mit Unschärfe ein und wieder aus.
+- Gelöschte Einträge in der Playlist und gegangene Personen verschwinden weich an Ort und Stelle statt plötzlich zu springen.
+- Das Ausblenden blockiert keine Klicks (`pointer-events: none`) und respektiert „Bewegung reduzieren“.
+- Seiten-, Namen- und Layoutwechsel blenden sanft über.
+
+**Handy-Layout**
+- Die Tastatur im Hochformat schaltet nicht mehr versehentlich ins Querformat um: Video, Statusleiste, Playlist und Chat bleiben sauber untereinander und voll nutzbar.
+- Beim Betreten eines leeren Raums am Handy springt die Tastatur nicht mehr sofort auf.
+- Die obere Leiste und die Host-Einstellungen passen jetzt auch auf schmalen Displays (360 px) mit allen Knöpfen ohne Abschneiden.
+- Auf Touch-Geräten bleiben keine Hover-Tooltips mehr hängen, und die Playlist passt sich auch im Querformat und bei geöffneter Tastatur sauber an.
+
+## v1.2.0
+
+**Playlist**
+- Unter dem Video gibt es jetzt eine gemeinsame Playlist für den Raum.
+- Videos per Link hinzufügen, per Klick direkt abspielen, umsortieren (ziehen oder Pfeile) und wieder entfernen.
+- Läuft ein Video zu Ende, startet automatisch das nächste aus der Playlist.
+- YouTube-Videos zeigen automatisch Titel und Vorschaubild.
+- Am Handy lässt sich die Playlist über das Playlist-Symbol in der Video-Leiste aufklappen.
+- Wenn der Host das Recht „Video wechseln“ ausschaltet, ist auch die Playlist für andere gesperrt.
+
+**Layout und Größe anpassen**
+- Neues Layout-Menü oben rechts: Chat rechts (Standard), Chat links, Chat unten (mit Chat und Playlist nebeneinander) oder Nur Video.
+- Beim Wechsel des Layouts läuft das Video ohne Unterbrechung weiter.
+- Die Trennlinie zwischen Video, Chat und Playlist lässt sich mit der Maus, per Touch oder Tastatur verschieben. Ein Doppelklick oder „Größe zurücksetzen“ stellt die Standardgröße wieder her.
+- Layout und gewählte Größen werden im Browser gespeichert.
 
 ## v1.1.0
 

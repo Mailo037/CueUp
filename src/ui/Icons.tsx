@@ -186,3 +186,70 @@ export const IconFile = ({ size }: P) => (
     <path d="m10 11.5 4 2.5-4 2.5z" />
   </svg>
 )
+export const IconPlaylist = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="M4 6h14M4 12h10M4 18h7" />
+    <path d="m16 14 5 3-5 3z" />
+  </svg>
+)
+export const IconPlus = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+)
+export const IconTrash = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3" />
+  </svg>
+)
+export const IconChevronUp = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="m6 15 6-6 6 6" />
+  </svg>
+)
+export const IconChevronDown = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="m6 9 6 6 6-6" />
+  </svg>
+)
+export const IconSkipNext = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="m5 5 10 7-10 7zM19 5v14" />
+  </svg>
+)
+export const IconLayout = ({ size }: P) => (
+  <svg {...base(size)}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M14 4v16" />
+  </svg>
+)
+export const IconLayoutRight = ({ size }: P) => (
+  <svg {...base(size)}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M15 4v16" />
+  </svg>
+)
+export const IconLayoutLeft = ({ size }: P) => (
+  <svg {...base(size)}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M9 4v16" />
+  </svg>
+)
+export const IconLayoutBottom = ({ size }: P) => (
+  <svg {...base(size)}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M3 13h18" />
+  </svg>
+)
+export const IconLayoutFocus = ({ size }: P) => (
+  <svg {...base(size)}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+  </svg>
+)
+export const IconReset = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="M4 12a8 8 0 1 0 2.3-5.6L4 9" />
+    <path d="M4 4v5h5" />
+  </svg>
+)
+

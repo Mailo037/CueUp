@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react'
 import { t } from '../copy'
 import { PERMS, type PartyLike, type Snapshot } from '../sync/party'
 import { IconEye, IconSliders } from './Icons'
+import { usePresence } from './motion'
 import { useDismiss } from './People'
 
 /** Host only: what everyone else may do. */
 export function HostSettings({ party, snap }: { party: PartyLike; snap: Snapshot }) {
   const [open, setOpen] = useState(false)
+  const menu = usePresence(open, 200)
   const ref = useDismiss(open, () => setOpen(false))
   const p = snap.policy
   const banned = p?.banned.length ?? 0
@@ -23,8 +25,8 @@ export function HostSettings({ party, snap }: { party: PartyLike; snap: Snapshot
       >
         <IconSliders />
       </button>
-      {open && (
-        <div className="pop rules-menu" role="dialog" aria-label={t.rules}>
+      {menu.mounted && (
+        <div className="pop rules-menu" role="dialog" aria-label={t.rules} data-leaving={menu.leaving ? '' : undefined}>
           <fieldset className="pop-group">
             <legend className="pop-title">{t.rulesTitle}</legend>
             {PERMS.map((perm) => (
@@ -64,11 +66,9 @@ export function SecretCode({ code, className = 'ticket-code' }: { code: string; 
       <span className="code-text" aria-hidden={!shown}>
         {code}
       </span>
-      {!shown && (
-        <span className="code-eye" aria-hidden="true">
-          <IconEye size={15} />
-        </span>
-      )}
+      <span className="code-eye" aria-hidden="true">
+        <IconEye size={15} />
+      </span>
     </button>
   )
 }
@@ -76,15 +76,16 @@ export function SecretCode({ code, className = 'ticket-code' }: { code: string; 
 /** A short note when something you tried isn't allowed by the host. */
 export function DeniedToast({ denied }: { denied: Snapshot['denied'] }) {
   const [visible, setVisible] = useState(false)
+  const toast = usePresence(visible && !!denied, 220)
   useEffect(() => {
     if (!denied || Date.now() - denied.at > 3000) return
     setVisible(true)
     const id = setTimeout(() => setVisible(false), 3200)
     return () => clearTimeout(id)
   }, [denied])
-  if (!visible || !denied) return null
+  if (!toast.mounted || !denied) return null
   return (
-    <p className="toast" role="status" key={denied.at}>
+    <p className="toast" role="status" key={denied.at} data-leaving={toast.leaving ? '' : undefined}>
       {t.denied[denied.perm]}
     </p>
   )

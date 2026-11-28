@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { t } from '../copy'
 import { DESIGNS, setDesign, useDesign } from './design'
 import { IconPalette } from './Icons'
+import { usePresence } from './motion'
 
 export function DesignPicker() {
   const design = useDesign()
   const [open, setOpen] = useState(false)
+  const menu = usePresence(open, 200)
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -34,8 +36,8 @@ export function DesignPicker() {
       >
         <IconPalette />
       </button>
-      {open && (
-        <div className="picker-menu" role="menu">
+      {menu.mounted && (
+        <div className="picker-menu" role="menu" data-leaving={menu.leaving ? '' : undefined}>
           {DESIGNS.map((d) => (
             <button
               key={d}
