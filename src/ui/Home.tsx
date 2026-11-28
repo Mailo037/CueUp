@@ -5,6 +5,7 @@ import { timecode } from '../lib/time'
 import { newRoomPath } from '../lib/links'
 import { parseMedia } from '../lib/media'
 import { DesignPicker } from './DesignPicker'
+import { FileButton, setPendingFile } from './FilePick'
 import { IconCheckCircle, IconPhone, IconPuzzle } from './Icons'
 import { Logo } from './Logo'
 import { navigate } from './router'
@@ -97,6 +98,20 @@ export function Home() {
                   ''
                 )}
               </p>
+              <div className="file-row">
+                <span className="join-or">{t.file.homeOr}</span>
+                <FileButton
+                  className="btn btn-secondary"
+                  label={t.file.pick}
+                  onFile={(f) => {
+                    setPendingFile(f)
+                    navigate(newRoomPath(null))
+                  }}
+                >
+                  {t.file.pick}
+                </FileButton>
+              </div>
+              <p className="note">{t.file.homeNote}</p>
             </form>
 
             <form className="join" onSubmit={join} noValidate>

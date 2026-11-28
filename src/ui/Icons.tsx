@@ -179,3 +179,10 @@ export const IconAt = ({ size }: P) => (
     <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" />
   </svg>
 )
+export const IconFile = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+    <path d="M14 3v5h5" />
+    <path d="m10 11.5 4 2.5-4 2.5z" />
+  </svg>
+)

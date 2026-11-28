@@ -2,13 +2,14 @@ import { newCode } from './code'
 import { parseMedia, type Media, type Parsed } from './media'
 
 /**
- * Short party links: YouTube gets ?yt=ID, everything else ?v=<url>.
+ * Short party links: YouTube gets ?yt=ID, other links ?v=<url>, files from a computer nothing.
  * `host` is the short id of the host's key (?h=), so guests know whose rules to follow.
  */
 export function roomPath(code: string, media: Media | null, start = 0, host?: string | null): string {
   const q = new URLSearchParams()
   if (media?.kind === 'youtube') q.set('yt', media.id)
-  else if (media) q.set('v', media.url)
+  // A file from someone's computer has no address. The party tells newcomers about it.
+  else if (media && media.kind !== 'local') q.set('v', media.url)
   if (start >= 1) q.set('t', String(Math.floor(start)))
   if (host) q.set('h', host)
   const s = q.toString()
@@ -43,8 +44,8 @@ export function mediaFromQuery(search: string): Parsed | null {
 }
 
 /** A new party. `new=1` tells the room that you started it, so this browser becomes the host. */
-export function newRoomPath(parsed: Parsed): string {
-  const path = roomPath(newCode(), parsed.media, parsed.start)
+export function newRoomPath(parsed: Parsed | null): string {
+  const path = roomPath(newCode(), parsed?.media ?? null, parsed?.start ?? 0)
   return path + (path.includes('?') ? '&' : '?') + 'new=1'
 }
 

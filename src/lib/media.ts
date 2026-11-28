@@ -5,6 +5,10 @@ export type Media =
   | { kind: 'file'; url: string }
   | { kind: 'hls'; url: string }
   | { kind: 'page'; url: string; host: string }
+  /** A file on someone's computer. It never leaves that computer except piece by piece, straight to the others. */
+  | { kind: 'local'; id: string; name: string; size: number; mime: string; dev: string }
+
+export type LocalMedia = Extract<Media, { kind: 'local' }>
 
 const YT_ID = /^[A-Za-z0-9_-]{11}$/
 const YT_HOSTS = new Set([
@@ -81,10 +85,53 @@ export function parseMedia(input: string): Parsed | null {
   return { media: { kind: 'page', url: u.href, host: u.hostname.replace(/^www\./, '') }, start: 0 }
 }
 
+const LOCAL_ID = /^[A-Za-z0-9]{8,24}$/
+const DEV_ID = /^[A-Za-z0-9_-]{1,32}$/
+const MIME = /^[a-z]+\/[a-z0-9.+-]{1,80}$/
+
+/** Name cleaned up for showing it: no control characters, no folders. */
+export function cleanFileName(v: unknown): string {
+  if (typeof v !== 'string') return ''
+  return v
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .split(/[\\/]/)
+    .pop()!
+    .trim()
+    .slice(0, 200)
+}
+
+const LOCAL_TYPES: Record<string, string> = {
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  mkv: 'video/x-matroska',
+  ogv: 'video/ogg',
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  wav: 'audio/wav',
+  flac: 'audio/flac',
+  ogg: 'audio/ogg',
+  opus: 'audio/ogg',
+}
+
+/** The type of a file, from the browser or else from its name. */
+export function fileType(name: string, type = ''): string {
+  if (MIME.test(type)) return type
+  return LOCAL_TYPES[name.split('.').pop()?.toLowerCase() ?? ''] ?? 'application/octet-stream'
+}
+
 /** Validate media that came from another peer. Returns null if anything looks off. */
 export function sanitizeMedia(m: unknown): Media | null {
   if (!m || typeof m !== 'object') return null
   const o = m as Record<string, unknown>
+  if (o.kind === 'local') {
+    const name = cleanFileName(o.name)
+    const size = o.size
+    if (typeof o.id !== 'string' || !LOCAL_ID.test(o.id) || typeof o.dev !== 'string' || !DEV_ID.test(o.dev)) return null
+    if (!name || typeof size !== 'number' || !Number.isSafeInteger(size) || size <= 0) return null
+    return { kind: 'local', id: o.id, name, size, mime: fileType(name, typeof o.mime === 'string' ? o.mime : ''), dev: o.dev }
+  }
   if (typeof o.url !== 'string' || o.url.length > 2048) return null
   const u = toUrl(o.url)
   if (!u) return null
@@ -108,6 +155,8 @@ export function sameMedia(a: Media | null, b: Media | null): boolean {
   if (!a || !b) return a === b
   if (a.kind !== b.kind) return false
   if (a.kind === 'youtube' && b.kind === 'youtube') return a.id === b.id
+  if (a.kind === 'local' && b.kind === 'local') return a.id === b.id
+  if (a.kind === 'local' || b.kind === 'local') return false
   return a.url === b.url
 }
 
@@ -122,6 +171,8 @@ export function mediaLabel(m: Media): string {
       return 'YouTube'
     case 'page':
       return m.host
+    case 'local':
+      return m.name
     default: {
       const u = toUrl(m.url)
       return u ? decodeURIComponent(u.pathname.split('/').pop() || u.hostname) : m.url

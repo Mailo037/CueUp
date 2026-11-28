@@ -9,6 +9,7 @@ import { timecode } from '../lib/time'
 import { COLORS, type Party, type Snapshot } from '../sync/party'
 import { Chat } from './Chat'
 import { DesignPicker } from './DesignPicker'
+import { FileButton, takePendingFile } from './FilePick'
 import { DeniedToast, HostSettings, SecretCode } from './Host'
 import { IconCheck, IconCopy, IconExternal, IconLeave, IconShare, IconSwap } from './Icons'
 import { inkOn } from './ink'
@@ -104,7 +105,14 @@ function RoomBody({ party, snap, code, onRename }: { party: Party; snap: Snapsho
     if (location.pathname + location.search !== path) history.replaceState(null, '', path)
   }, [code, media, snap.host.fp])
 
+  // A file picked on the start page: share it now that the party is up.
+  useEffect(() => {
+    const f = takePendingFile()
+    if (f) party.shareFile(f)
+  }, [party])
+
   const others = snap.members.length - 1
+  const owner = media?.kind === 'local' ? snap.members.find((m) => m.dev === media.dev) : undefined
 
   return (
     <main className="room-main">
@@ -120,13 +128,20 @@ function RoomBody({ party, snap, code, onRename }: { party: Party; snap: Snapsho
         ) : media.kind === 'page' ? (
           <PageParty media={media} code={code} />
         ) : (
-          <Player party={party} media={media} />
+          <Player party={party} media={media} source={snap.source} owner={owner?.name} />
         )}
 
         <div className="stage-bar">
           <div className="stage-info">
             <Status party={party} snap={snap} />
-            {media && <p className="now-playing">{mediaLabel(media)}</p>}
+            {media && (
+              <p className="now-playing">
+                {mediaLabel(media)}
+                {media.kind === 'local' && (
+                  <span className="now-from">{snap.source?.state === 'mine' ? t.file.fromYou : owner ? t.file.from(owner.name) : ''}</span>
+                )}
+              </p>
+            )}
           </div>
           {media && snap.can.react && <ReactionBar party={party} />}
           <button
@@ -290,6 +305,9 @@ function Invite({ code, media, fp }: { code: string; media: Media | null; fp: st
 function ChangeVideo({ party, onDone, autoFocus }: { party: Party; onDone: () => void; autoFocus?: boolean }) {
   const [link, setLink] = useState('')
   const [bad, setBad] = useState(false)
+  const pick = (f: File) => {
+    if (party.shareFile(f)) onDone()
+  }
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const p = parseMedia(link)
@@ -324,6 +342,12 @@ function ChangeVideo({ party, onDone, autoFocus }: { party: Party; onDone: () =>
         </button>
       </div>
       {bad && <p className="note note-error">{t.badLink}</p>}
+      <div className="file-row">
+        <span className="join-or">{t.file.homeOr}</span>
+        <FileButton className="btn btn-secondary" label={t.file.pick} onFile={pick}>
+          {t.file.pick}
+        </FileButton>
+      </div>
     </form>
   )
 }

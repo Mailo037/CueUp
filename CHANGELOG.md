@@ -1,5 +1,17 @@
 # Versionen
 
+## v1.2.0
+
+**Datei vom PC streamen**
+- Neuer Knopf „Datei vom PC“ auf der Startseite und bei „Anderes Video“.
+- Die Datei wird nirgends hochgeladen. Die anderen holen sich die Stücke direkt von deinem PC, und zwar nur die, die sie gerade brauchen. Springen geht sofort.
+- Es kommt die Original-Datei an, Byte für Byte. Die Qualität ist also genau wie bei dir.
+- Lädst du die Seite neu, wählst du die Datei einfach noch einmal aus, und es geht für alle an derselben Stelle weiter.
+- Geht auch in der Android-App.
+
+**Behoben**
+- Wenn ein Video beim Springen lange lädt, hat CueUp das manchmal für einen eigenen Sprung gehalten und alle ein Stück zurückgeschickt.
+
 ## v1.1.0
 
 **Host-Rechte**

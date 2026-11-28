@@ -195,4 +195,35 @@ describe('SyncController', () => {
     expect(a.state.by).toBe('b')
     ctl.destroy()
   })
+
+  it('does not take its own slow jump for the viewer jumping', async () => {
+    const hub = new Hub()
+    const a = make(hub, 'a', 'Lena')
+    const b = make(hub, 'b', 'Tom')
+    const player = new FakePlayer()
+    // A file over the network: the jump finishes ("seeked") only seconds later.
+    let late: number | null = null
+    player.seek = (t: number) => {
+      player.calls.push('seek')
+      late = t
+    }
+    const ctl = new SyncController(b, player, { now })
+    await flush()
+    a.play(0)
+    await flush()
+    await flush()
+    a.seek(40)
+    await flush()
+    await flush()
+    expect(late).toBeCloseTo(40, 0)
+    const rev = a.state.rev
+    clock += 3000
+    player.t = late!
+    player.ev.emit({ type: 'seek', time: late! })
+    await flush()
+    // Nobody got sent back to 0:40.
+    expect(a.state.rev).toBe(rev)
+    expect(a.state.by).toBe('a')
+    ctl.destroy()
+  })
 })

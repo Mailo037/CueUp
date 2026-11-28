@@ -8,7 +8,7 @@ CueUp gibt es in drei Formen:
 
 | | Was | Wofür |
 |---|---|---|
-| **Webseite** | läuft auf Vercel | YouTube-Links und direkte Video-Links (.mp4, .webm, .m3u8) |
+| **Webseite** | läuft auf Vercel | YouTube-Links, direkte Video-Links (.mp4, .webm, .m3u8) und Dateien vom eigenen PC |
 | **Android-App** | APK zum Laden auf der Startseite, oder die Seite als App installiert (PWA) | Videos aus der YouTube-App direkt an CueUp teilen |
 | **Browser-Erweiterung** | Chrome, Edge, Brave, Opera (ab Chrome 116) | jede Seite mit eigenem Video-Player, als Seitenleiste |
 
@@ -76,6 +76,23 @@ Außerdem:
 - **Code verbergen:** Der Party-Code oben ist verschwommen, bis man draufklickt.
 - **@Erwähnen:** `@` im Chat zeigt die Leute im Raum. Wer erwähnt wird, sieht die Nachricht hervorgehoben.
 - **Namen merken:** Beim Namen eingeben kann man wählen, ob er fürs nächste Mal gespeichert wird.
+
+## Datei vom PC streamen
+
+Mit „Datei vom PC“ zeigst du ein Video oder Lied von deinem Computer (oder Handy). Es wird **nirgends hochgeladen**:
+
+- Die Datei bleibt bei dir. Die anderen holen sich die Stücke (je 512 KB) direkt von deinem Gerät, über dieselbe verschlüsselte Verbindung wie der Chat.
+- Geholt wird nur, was gerade gebraucht wird, plus ein paar Sekunden im Voraus. Springen geht deshalb sofort.
+- Es kommt die Original-Datei an, Byte für Byte. Kein neues Umwandeln, keine schlechtere Qualität.
+- Lass den Tab offen, solange die anderen schauen. Lädst du neu, wählst du die Datei noch einmal aus, und es geht an derselben Stelle weiter.
+
+![Datei vom PC wählen, und was die anderen sehen](docs/designs/file.webp)
+
+Technisch: Ein Service Worker (`public/sw.js`) beantwortet die Anfragen des Video-Players. Die Bytes dafür holt die Seite beim Besitzer der Datei (`src/sync/files.ts`). Für den Player sieht es aus wie eine normale Videodatei.
+
+Gut zu wissen:
+- Abspielen muss es der Browser der anderen können. MP4 (H.264, AAC) und WebM gehen überall. MKV klappt in Chrome und Edge, aber Ton im Format AC3 oder DTS spielen Browser oft nicht ab.
+- Jeder holt sich die Datei bei dir. Dein Upload muss also für alle reichen: Bei einem Film mit 10 Mbit/s und 3 Gästen sind das etwa 30 Mbit/s.
 
 ## Auf Vercel veröffentlichen
 
@@ -172,6 +189,8 @@ src/sync/party.ts         Sync-Logik: wer hat was zuletzt gemacht, wo steht das 
 src/sync/p2p.ts           Verbindung zwischen Geräten (Trystero, WebRTC)
 src/sync/rules.ts         Regeln des Hosts (wer darf was, Sperren)
 src/sync/sign.ts          Unterschriften für den Host (WebCrypto)
+src/sync/files.ts         Dateien vom PC: Stücke anbieten und holen
+src/lib/stream.ts         gibt dem Player eine Adresse für eine Datei von woanders (mit public/sw.js)
 src/player/controller.ts  verbindet Player und Party, korrigiert Abweichungen
 src/player/youtube.ts     YouTube-Player
 src/player/html5.ts       normale Videodateien und HLS
@@ -183,7 +202,7 @@ extension/src/sidepanel.tsx  Seitenleiste
 extension/src/mini.tsx       Mini-Fenster auf der Seite
 extension/src/content.ts     steuert das Video auf der Seite
 extension/src/background.ts  öffnet die Seitenleiste, hängt CueUp nach dem Neuladen wieder an
-android/                     Android-App (WebView, Teilen, Party-Links)
+android/                     Android-App (WebView, Teilen, Party-Links, Datei wählen)
 design.md                    Design-Regeln
 ```
 

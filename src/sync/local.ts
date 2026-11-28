@@ -3,7 +3,15 @@
 import { randomId } from '../lib/code'
 import { Listeners, type Transport } from './transport'
 
-type Frame = { from: string; to?: string; kind: 'hello' | 'here' | 'beat' | 'bye' | 'msg'; data?: unknown }
+type Frame = {
+  from: string
+  to?: string
+  kind: 'hello' | 'here' | 'beat' | 'bye' | 'msg' | 'req' | 'res'
+  data?: unknown
+  /** Request id, for byte requests and their answers. */
+  rid?: string
+  err?: string
+}
 
 const BEAT_MS = 1500
 const TIMEOUT_MS = 5000
@@ -14,6 +22,8 @@ export function localTransport(room: string): Transport {
   const seen = new Map<string, number>()
   const events = new Listeners()
   let open = true
+  let serve: ((req: unknown, from: string) => Promise<ArrayBuffer>) | null = null
+  const waiting = new Map<string, { ok: (b: ArrayBuffer) => void; fail: (e: Error) => void }>()
 
   const post = (f: Omit<Frame, 'from'>) => {
     if (open) bc.postMessage({ ...f, from: selfId })
@@ -33,6 +43,21 @@ export function localTransport(room: string): Transport {
     }
     seen.set(f.from, Date.now())
     if (f.kind === 'msg') events.emit('message', f.data, f.from)
+    if (f.kind === 'req' && f.rid) {
+      const rid = f.rid
+      if (!serve) return post({ to: f.from, kind: 'res', rid, err: 'no handler' })
+      serve(f.data, f.from).then(
+        (buf) => post({ to: f.from, kind: 'res', rid, data: buf }),
+        (e: unknown) => post({ to: f.from, kind: 'res', rid, err: String(e) }),
+      )
+    }
+    if (f.kind === 'res' && f.rid) {
+      const w = waiting.get(f.rid)
+      waiting.delete(f.rid)
+      if (!w) return
+      if (f.data instanceof ArrayBuffer) w.ok(f.data)
+      else w.fail(new Error(f.err ?? 'failed'))
+    }
   }
 
   const beat = setInterval(() => {
@@ -56,6 +81,22 @@ export function localTransport(room: string): Transport {
     send: (data, to) => post({ kind: 'msg', data, to }),
     on: (event, cb) => events.on(event, cb),
     ping: async () => 1,
+    fetchBytes: (peerId, req, timeoutMs = 30_000) =>
+      new Promise((ok, fail) => {
+        const rid = randomId(12)
+        const timer = setTimeout(() => {
+          waiting.delete(rid)
+          fail(new Error('timeout'))
+        }, timeoutMs)
+        waiting.set(rid, {
+          ok: (b) => (clearTimeout(timer), ok(b)),
+          fail: (e) => (clearTimeout(timer), fail(e)),
+        })
+        post({ to: peerId, kind: 'req', rid, data: req })
+      }),
+    serveBytes(handler) {
+      serve = handler
+    },
     leave() {
       bye()
       open = false

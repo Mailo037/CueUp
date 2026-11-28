@@ -18,8 +18,15 @@ export interface Transport {
   address?(peerId: string): Promise<string | null>
   /** Close the connection to one peer. */
   drop?(peerId: string): void
+  /** Ask one peer for bytes (a piece of a shared file). Rejects on error or timeout. */
+  fetchBytes?(peerId: string, req: BytesRequest, timeoutMs?: number): Promise<ArrayBuffer>
+  /** Answer byte requests from others. Throw to say no. */
+  serveBytes?(handler: (req: unknown, from: string) => Promise<ArrayBuffer>): void
   leave(): void
 }
+
+/** Which piece of which file. */
+export type BytesRequest = { id: string; b: number }
 
 export type TransportKind = 'p2p' | 'local'
 

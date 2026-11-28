@@ -12,13 +12,15 @@
 // Host and rules: whoever started the party holds a private key. Only the host can change the
 // rules (who may chat, pause, seek ...), take rights from single people, kick or ban. Rules and
 // kicks are signed, and every device checks them and ignores what someone isn't allowed to do.
-import { sanitizeMedia, type Media } from '../lib/media'
+import { cleanFileName, fileType, sanitizeMedia, type Media } from '../lib/media'
 import { randomId } from '../lib/code'
 import { OPEN, PERMS, cleanPolicy, kickData, policyData, type Perm, type Policy } from './rules'
+import { FileShare, type FileSource } from './files'
 import { fingerprint, hashAddress, sign, verify } from './sign'
 import type { Transport } from './transport'
 
 export type { Perm, Policy } from './rules'
+export type { FileSource } from './files'
 export { PERMS } from './rules'
 
 export type Action = 'play' | 'pause' | 'seek' | 'media' | 'rate'
@@ -71,6 +73,8 @@ export interface Snapshot {
   removed: 'kicked' | 'banned' | null
   /** You tried something the rules don't allow. */
   denied: { perm: Perm; at: number } | null
+  /** For a file from someone's computer: whether it can load right now. */
+  source: FileSource | null
 }
 
 export interface Reaction {
@@ -197,6 +201,8 @@ export class Party {
   private blocked = new Set<string>()
   private removed: Snapshot['removed'] = null
   private denied: Snapshot['denied'] = null
+  /** Files shared from this device, and pieces of files from others. */
+  readonly files: FileShare
 
   constructor(transport: Transport, opts: PartyOptions) {
     this.t = transport
@@ -220,6 +226,15 @@ export class Party {
       this.publish(() => (last ? { allow: last.allow, deny: last.deny, banned: last.banned, bannedIp: last.bannedIp } : {}))
     }
 
+    this.files = new FileShare(transport, {
+      dev: () => this.dev,
+      mayFetch: (peer) => this.members.has(peer) && !this.blocked.has(peer),
+      peerOf: (dev) => {
+        for (const m of this.members.values()) if (m.dev === dev) return m.id
+        return null
+      },
+      changed: () => this.rebuild(),
+    })
     transport.on('join', (id) => this.onJoin(id))
     transport.on('leave', (id) => this.onLeave(id))
     transport.on('message', (data, from) => this.onWire(data, from))
@@ -293,6 +308,24 @@ export class Party {
   setMedia(media: Media, start = 0): boolean {
     if (!this.allowed('media')) return false
     this.commit({ media, position: start, playing: false }, 'media')
+    return true
+  }
+
+  /**
+   * Play a file from this computer. It stays here; the others fetch it piece by piece from us.
+   * Picking the same file again (after a reload) just carries on where the party is.
+   */
+  shareFile(file: File): boolean {
+    const cur = this.st.media
+    const name = cleanFileName(file.name) || 'Video'
+    if (cur?.kind === 'local' && cur.dev === this.dev && cur.name === name && cur.size === file.size) {
+      this.files.share(cur.id, file)
+      return true
+    }
+    if (!file.size) return false
+    const media: Media = { kind: 'local', id: randomId(12), name, size: file.size, mime: fileType(name, file.type), dev: this.dev }
+    if (!this.setMedia(media)) return false
+    this.files.share(media.id, file)
     return true
   }
 
@@ -772,6 +805,8 @@ export class Party {
   }
 
   private rebuild() {
+    const media = this.st.media
+    this.files.keep(media)
     const p = this.policy
     const self: Member = {
       id: this.selfId,
@@ -798,6 +833,7 @@ export class Party {
       can,
       removed: this.removed,
       denied: this.denied,
+      source: media?.kind === 'local' ? this.files.source(media) : null,
     }
     for (const cb of this.subs) cb()
   }

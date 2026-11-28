@@ -16,6 +16,7 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -33,6 +34,7 @@ import android.widget.TextView;
  * - Party links (https://site/r/CODE) open in the app.
  * - The site's share and copy buttons use Android's share sheet and clipboard (window.CueUpNative).
  * - Fullscreen video, back button, no reload when the phone turns.
+ * - Picking a video from the phone to stream to the others (file chooser).
  */
 public class MainActivity extends Activity {
 
@@ -44,6 +46,8 @@ public class MainActivity extends Activity {
     private View offline;
     private View fullscreenView;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
+    private ValueCallback<Uri[]> pickCallback;
+    private static final int PICK_FILE = 7;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -171,6 +175,28 @@ public class MainActivity extends Activity {
         public void onHideCustomView() {
             exitFullscreen();
         }
+
+        /** "File from your computer" on the site: let Android's picker choose a video. */
+        @Override
+        public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+            if (pickCallback != null) pickCallback.onReceiveValue(null);
+            pickCallback = callback;
+            try {
+                startActivityForResult(params.createIntent(), PICK_FILE);
+                return true;
+            } catch (ActivityNotFoundException e) {
+                pickCallback = null;
+                return false;
+            }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK_FILE || pickCallback == null) return;
+        pickCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+        pickCallback = null;
     }
 
     private void exitFullscreen() {

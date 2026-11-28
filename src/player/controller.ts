@@ -19,6 +19,8 @@ export interface ControllerOptions {
 const SEEK_NOTICE = 1.0
 const GRACE_MS = 1500
 const CORRECT_COOLDOWN_MS = 3000
+/** A jump we asked for can take this long to finish (a file loading over the network). */
+const OWN_SEEK_MS = 20_000
 
 export class SyncController {
   private timer: ReturnType<typeof setInterval>
@@ -26,6 +28,8 @@ export class SyncController {
   private lastCorrection = -Infinity
   private cmdAt = -Infinity
   private appliedRev = -1
+  /** Where we last told the player to jump, so its late "seeked" isn't taken for the viewer's. */
+  private ownSeek: { t: number; at: number } | null = null
   private blocked = false
   private starting = false
   private busy = false
@@ -57,9 +61,16 @@ export class SyncController {
         case 'pause':
           if (s.playing && !fresh && !this.nearEnd(player.getTime()) && !party.pause(player.getTime())) this.revert()
           return
-        case 'seek':
+        case 'seek': {
+          const own = this.ownSeek
+          if (own && Math.abs(e.time - own.t) < 0.5 && this.now() - own.at < OWN_SEEK_MS) {
+            this.ownSeek = null
+            this.reconcile()
+            return
+          }
           if (Math.abs(e.time - party.expected()) > SEEK_NOTICE && !party.seek(e.time)) this.revert()
           return
+        }
         case 'rate':
           if (Math.abs(e.rate - s.rate) > 0.01 && !fresh && !party.setRate(e.rate)) this.revert()
           return
@@ -97,10 +108,15 @@ export class SyncController {
     this.cmdAt = this.now()
   }
 
+  private seekTo(t: number) {
+    this.ownSeek = { t, at: this.now() }
+    this.player.seek(t)
+  }
+
   /** Call from a click handler so the browser allows playback. */
   async unblock() {
     this.mark()
-    this.player.seek(this.party.expected())
+    this.seekTo(this.party.expected())
     const ok = await this.player.play()
     this.setBlocked(!ok)
   }
@@ -135,7 +151,7 @@ export class SyncController {
       if (!p.isPlaying()) {
         if (this.blocked || this.starting) return
         this.mark()
-        if (Math.abs(t - want) > 0.3) p.seek(want)
+        if (Math.abs(t - want) > 0.3) this.seekTo(want)
         this.starting = true
         p.play().then((ok) => {
           this.starting = false
@@ -147,11 +163,11 @@ export class SyncController {
       const drift = Math.abs(t - want)
       if (changed && drift > 0.3) {
         this.mark()
-        p.seek(want)
+        this.seekTo(want)
       } else if (!p.isBuffering() && drift > this.tolerance && now - this.lastCorrection > CORRECT_COOLDOWN_MS) {
         this.lastCorrection = now
         this.mark()
-        p.seek(want)
+        this.seekTo(want)
       }
       return
     }
@@ -168,7 +184,7 @@ export class SyncController {
     // Don't fight a seek that is still in progress; its "seeked" event will tell us where it landed.
     if (Math.abs(t - target) > 0.25 && (changed || (!p.isPlaying() && !p.isBuffering()))) {
       this.mark()
-      p.seek(target)
+      this.seekTo(target)
     }
   }
 

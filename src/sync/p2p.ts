@@ -22,6 +22,8 @@ function turnConfig() {
 export async function p2pTransport(room: string): Promise<Transport> {
   const r = joinRoom({ appId: APP_ID, identity: 'none', turnConfig: turnConfig() }, room)
   const action = r.makeAction<string>('m')
+  // Raw file pieces travel on their own channel, so chat and sync never wait behind them.
+  const bytes = r.makeAction<{ id: string; b: number }, ArrayBuffer>('b', { kind: 'request' })
   const events = new Listeners()
 
   let selfId = 'p-' + randomId(8)
@@ -65,6 +67,15 @@ export async function p2pTransport(room: string): Promise<Transport> {
       if (!remote || remote.candidateType === 'relay') return null
       const addr: string | undefined = remote.address ?? remote.ip
       return addr && !addr.endsWith('.local') ? addr : null
+    },
+    fetchBytes: async (peerId, req, timeoutMs = 30_000) => {
+      const res: unknown = await bytes.request(req, { target: peerId, timeoutMs })
+      if (res instanceof ArrayBuffer) return res
+      if (ArrayBuffer.isView(res)) return res.buffer.slice(res.byteOffset, res.byteOffset + res.byteLength) as ArrayBuffer
+      throw new Error('not bytes')
+    },
+    serveBytes(handler) {
+      bytes.onRequest((req, { peerId }) => handler(req, peerId))
     },
     drop(peerId) {
       try {
