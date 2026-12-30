@@ -62,7 +62,10 @@ export async function fingerprint(pub: string): Promise<string> {
   return b64u(await subtle().digest('SHA-256', enc.encode(pub))).slice(0, 12)
 }
 
-/** An internet address, hashed per room, so ban lists don't show anyone's address. */
+/**
+ * An internet address, hashed per room. Someone patient can still try out all addresses,
+ * so these stay in the host's own browser and are never sent to anyone.
+ */
 export async function hashAddress(room: string, address: string): Promise<string> {
   return b64u(await subtle().digest('SHA-256', enc.encode(room + '|' + address))).slice(0, 16)
 }

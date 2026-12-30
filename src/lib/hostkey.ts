@@ -3,7 +3,7 @@ import type { HostIdentity, Policy, Trust } from '../sync/party'
 import { importPrivate, newKeyPair } from '../sync/sign'
 import { KEYS, load, save } from './storage'
 
-type Stored = { pub: string; priv: JsonWebKey; policy?: Policy }
+type Stored = { pub: string; priv: JsonWebKey; policy?: Policy; bannedIp?: string[] }
 
 /** Call when you start a party: you become its host. */
 export async function becomeHost(code: string): Promise<void> {
@@ -27,7 +27,9 @@ export async function hostIdentity(code: string): Promise<HostIdentity | null> {
       pub: s.pub,
       priv,
       policy: s.policy ?? null,
-      save: (policy) => save(KEYS.host(code), JSON.stringify({ ...s, policy } satisfies Stored)),
+      // CueUp 1.4 and older kept the addresses inside the rules.
+      bannedIp: s.bannedIp ?? (s.policy as { bannedIp?: string[] } | undefined)?.bannedIp ?? [],
+      save: (policy, bannedIp) => save(KEYS.host(code), JSON.stringify({ pub: s.pub, priv: s.priv, policy, bannedIp } satisfies Stored)),
     }
   } catch {
     return null

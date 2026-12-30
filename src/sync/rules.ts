@@ -1,6 +1,8 @@
 // What people other than the host may do in a party. Only the host can change this, and every
 // change is signed with the host's key, so the other devices can check it came from the host.
 
+import { count } from './clean'
+
 export type Perm = 'chat' | 'control' | 'seek' | 'media' | 'react'
 export const PERMS: readonly Perm[] = ['chat', 'control', 'seek', 'media', 'react']
 
@@ -9,32 +11,31 @@ export interface Policy {
   v: number
   /** The host's current peer id. */
   host: string
+  /** All of the host's peer ids, when they have the party open more than once. */
+  hosts: string[]
   /** What everyone may do. */
   allow: Record<Perm, boolean>
   /** Rights taken away from single people, by device id. */
   deny: Record<string, Perm[]>
-  /** Banned device ids. */
+  /** Banned device ids. Banned internet addresses are not in here: only the host checks them. */
   banned: string[]
-  /** Banned internet addresses, hashed (see hashAddress). */
-  bannedIp: string[]
 }
 
-export const OPEN: Pick<Policy, 'allow' | 'deny' | 'banned' | 'bannedIp'> = {
+export const OPEN: Pick<Policy, 'allow' | 'deny' | 'banned'> = {
   allow: { chat: true, control: true, seek: true, media: true, react: true },
   deny: {},
   banned: [],
-  bannedIp: [],
 }
 
 const isPerm = (v: unknown): v is Perm => typeof v === 'string' && (PERMS as readonly string[]).includes(v)
-const ids = (v: unknown, max: number): string[] =>
+export const ids = (v: unknown, max: number): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length <= 64).slice(-max) : []
 
 /** Check and tidy a policy that came over the network. */
 export function cleanPolicy(raw: unknown): Policy | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
-  if (typeof r.v !== 'number' || !Number.isFinite(r.v) || typeof r.host !== 'string') return null
+  if (count(r.v) === null || typeof r.host !== 'string') return null
   const a = (r.allow ?? {}) as Record<string, unknown>
   const allow = { ...OPEN.allow }
   for (const p of PERMS) if (typeof a[p] === 'boolean') allow[p] = a[p] as boolean
@@ -46,7 +47,10 @@ export function cleanPolicy(raw: unknown): Policy | null {
       if (perms.length) deny[dev] = perms
     }
   }
-  return { v: r.v, host: r.host.slice(0, 64), allow, deny, banned: ids(r.banned, 200), bannedIp: ids(r.bannedIp, 200) }
+  const host = r.host.slice(0, 64)
+  // CueUp 1.4 and older name only one.
+  const hosts = [...new Set([host, ...ids(r.hosts, 10)])]
+  return { v: r.v as number, host, hosts, allow, deny, banned: ids(r.banned, 200) }
 }
 
 /** The text the host signs for a policy. The room is part of it, so a policy can't be reused elsewhere. */

@@ -87,7 +87,8 @@ export function parseMedia(input: string): Parsed | null {
 
 const LOCAL_ID = /^[A-Za-z0-9]{8,24}$/
 const DEV_ID = /^[A-Za-z0-9_-]{1,32}$/
-const MIME = /^[a-z]+\/[a-z0-9.+-]{1,80}$/
+/** Never "text/html" or the like: a shared file is served from our own address. */
+const MIME = /^(?:video|audio)\/[a-z0-9.+-]{1,80}$/
 
 /** Name cleaned up for showing it: no control characters, no folders. */
 export function cleanFileName(v: unknown): string {
@@ -165,6 +166,15 @@ export function playsInWeb(m: Media | null): boolean {
   return !!m && m.kind !== 'page'
 }
 
+/** "%20" as a space again. Many links carry a lone "%", which can't be decoded; those stay as they are. */
+export function readable(part: string): string {
+  try {
+    return decodeURIComponent(part)
+  } catch {
+    return part
+  }
+}
+
 export function mediaLabel(m: Media): string {
   switch (m.kind) {
     case 'youtube':
@@ -175,7 +185,7 @@ export function mediaLabel(m: Media): string {
       return m.name
     default: {
       const u = toUrl(m.url)
-      return u ? decodeURIComponent(u.pathname.split('/').pop() || u.hostname) : m.url
+      return u ? readable(u.pathname.split('/').pop() || u.hostname) : m.url
     }
   }
 }

@@ -81,7 +81,8 @@ export function localTransport(room: string): Transport {
     send: (data, to) => post({ kind: 'msg', data, to }),
     on: (event, cb) => events.on(event, cb),
     ping: async () => 1,
-    fetchBytes: (peerId, req, timeoutMs = 30_000) =>
+    health: () => (typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'ok'),
+    fetchBytes: (peerId, req, timeoutMs = 30_000, signal) =>
       new Promise((ok, fail) => {
         const rid = randomId(12)
         const timer = setTimeout(() => {
@@ -91,6 +92,10 @@ export function localTransport(room: string): Transport {
         waiting.set(rid, {
           ok: (b) => (clearTimeout(timer), ok(b)),
           fail: (e) => (clearTimeout(timer), fail(e)),
+        })
+        signal?.addEventListener('abort', () => {
+          clearTimeout(timer)
+          if (waiting.delete(rid)) fail(new Error('aborted'))
         })
         post({ to: peerId, kind: 'req', rid, data: req })
       }),

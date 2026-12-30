@@ -5,6 +5,9 @@
 // Echo protection: when we apply a remote "pause", the player fires its own pause event.
 // Events that match the party state are ignored. Events that contradict it right after we
 // sent the player a command are side effects (buffering, autoplay rules), not the viewer.
+//
+// While the player shows an ad, it is left alone: its clock is the ad's, not the video's.
+// The party hears about the ad and waits.
 import type { Party } from '../sync/party'
 import type { PlayerAdapter } from './types'
 
@@ -14,6 +17,8 @@ export interface ControllerOptions {
   onBlocked?: (blocked: boolean) => void
   onError?: (code: string) => void
   now?: () => number
+  /** Is the page out of sight in a way that makes phones stop the video by themselves? */
+  background?: () => boolean
 }
 
 const SEEK_NOTICE = 1.0
@@ -21,18 +26,26 @@ const GRACE_MS = 1500
 const CORRECT_COOLDOWN_MS = 3000
 /** A jump we asked for can take this long to finish (a file loading over the network). */
 const OWN_SEEK_MS = 20_000
+/** So close to the end the player finishes on its own. */
+const END_GAP = 0.4
+/** This long after the end (in seconds) the video is over, even if our player never got there. */
+const OVERDUE = 2
 
 export class SyncController {
   private timer: ReturnType<typeof setInterval>
   private unsub: () => void
   private lastCorrection = -Infinity
   private cmdAt = -Infinity
-  private appliedRev = -1
+  private applied = ''
   /** Where we last told the player to jump, so its late "seeked" isn't taken for the viewer's. */
   private ownSeek: { t: number; at: number } | null = null
   private blocked = false
   private starting = false
   private busy = false
+  private ad = false
+  /** The phone stopped the video because the page is out of sight. */
+  private asleep = false
+  private dead = false
   private tolerance: number
   private now: () => number
 
@@ -44,22 +57,34 @@ export class SyncController {
     this.tolerance = opts.tolerance ?? 0.6
     this.now = opts.now ?? (() => performance.now())
     player.on((e) => {
+      if (this.dead) return
+      if (e.type === 'error') return opts.onError?.(e.code)
+      if (e.type === 'ad') return this.setAd(e.on)
+      if (this.ad) return
       const s = party.state
+      const playing = this.running()
       const fresh = this.now() - this.cmdAt < GRACE_MS
       switch (e.type) {
         case 'ready':
-          this.appliedRev = -1
+          this.applied = ''
           this.reconcile()
           return
         // When the host's rules don't allow an action, the party says no and the player goes back.
         case 'play':
+          this.asleep = false
           this.setBlocked(false)
-          if (!s.playing && !fresh) {
+          if (!playing && !fresh) {
             if (!party.play(player.getTime())) this.revert()
           } else this.reconcile()
           return
         case 'pause':
-          if (s.playing && !fresh && !this.nearEnd(player.getTime()) && !party.pause(player.getTime())) this.revert()
+          if (!playing || fresh || this.nearEnd(player.getTime())) return
+          if (opts.background?.()) {
+            // Nobody pressed pause. Only this device stops, the others watch on.
+            this.asleep = true
+            return
+          }
+          if (!party.pause(player.getTime())) this.revert()
           return
         case 'seek': {
           const own = this.ownSeek
@@ -77,29 +102,40 @@ export class SyncController {
         case 'ended':
           party.ended(player.getDuration() || player.getTime())
           return
-        case 'error':
-          opts.onError?.(e.code)
-          return
       }
     })
     this.unsub = party.subscribe(() => this.reconcile())
     this.timer = setInterval(() => this.reconcile(), 1000)
   }
 
+  /** Is the party's clock running? Not while everyone waits for an ad. */
+  private running() {
+    return this.party.state.playing && !this.party.held
+  }
+
+  private setAd(on: boolean) {
+    if (on === this.ad) return
+    this.ad = on
+    this.ownSeek = null
+    this.setBlocked(false)
+    this.party.setAd(on)
+    if (!on) this.revert()
+  }
+
   /** Put the player back to the party state right away. */
   private revert() {
-    this.appliedRev = -1
+    this.applied = ''
     this.lastCorrection = -Infinity
     this.reconcile()
   }
 
   private nearEnd(t: number) {
     const d = this.player.getDuration()
-    return d > 0 && t >= d - 0.4
+    return d > 0 && t >= d - END_GAP
   }
 
   private setBlocked(b: boolean) {
-    if (b === this.blocked) return
+    if (b === this.blocked || this.dead) return
     this.blocked = b
     this.opts.onBlocked?.(b)
   }
@@ -121,8 +157,15 @@ export class SyncController {
     this.setBlocked(!ok)
   }
 
+  /** The page is back in sight: catch up with the party. */
+  wake() {
+    if (!this.asleep) return
+    this.asleep = false
+    this.revert()
+  }
+
   reconcile() {
-    if (this.busy) return
+    if (this.busy || this.dead) return
     this.busy = true
     try {
       this.apply()
@@ -133,21 +176,35 @@ export class SyncController {
 
   private apply() {
     const p = this.player
-    if (!p.ready || !this.party.state.media) return
+    if (this.ad) return this.party.setAd(true)
+    if (!p.ready || !this.party.state.media || this.asleep) return
     // A seek the viewer just made updates the party first, then we compare against that.
     p.sync?.()
+    if (this.ad) return
     const s = this.party.state
-    const changed = s.rev !== this.appliedRev
-    this.appliedRev = s.rev
+    const playing = this.running()
+    const key = `${s.rev}|${s.by}|${playing}`
+    const changed = key !== this.applied
+    this.applied = key
     const want = this.party.expected()
     const t = p.getTime()
+    const d = p.getDuration()
+    this.party.noteDuration(d)
 
     if (Math.abs(p.getRate() - s.rate) > 0.01) {
       this.mark()
       p.setRate(s.rate)
     }
 
-    if (s.playing && !this.nearEnd(want)) {
+    if (playing && this.nearEnd(want)) {
+      // The last moments belong to the player: it finishes and reports "ended". If it can't
+      // (blocked, stuck, far behind), the video still counts as over at some point, so that
+      // the playlist goes on.
+      if (want > d + OVERDUE) this.party.ended(d)
+      return
+    }
+
+    if (playing) {
       if (!p.isPlaying()) {
         if (this.blocked || this.starting) return
         this.mark()
@@ -155,7 +212,7 @@ export class SyncController {
         this.starting = true
         p.play().then((ok) => {
           this.starting = false
-          this.setBlocked(!ok)
+          if (this.running() && !this.ad) this.setBlocked(!ok)
         })
         return
       }
@@ -179,8 +236,7 @@ export class SyncController {
       this.mark()
       p.pause()
     }
-    const d = p.getDuration()
-    const target = d > 0 ? Math.min(s.position, d) : s.position
+    const target = d > 0 ? Math.min(want, d) : want
     // Don't fight a seek that is still in progress; its "seeked" event will tell us where it landed.
     if (Math.abs(t - target) > 0.25 && (changed || (!p.isPlaying() && !p.isBuffering()))) {
       this.mark()
@@ -189,7 +245,10 @@ export class SyncController {
   }
 
   destroy() {
+    if (this.dead) return
+    this.dead = true
     clearInterval(this.timer)
     this.unsub()
+    if (this.ad) this.party.setAd(false)
   }
 }
