@@ -115,6 +115,24 @@ describe('A phone that puts the page to sleep', () => {
 })
 
 describe('A player that is gone', () => {
+  it('leaves the next video alone while it is being replaced', async () => {
+    const a = s.add('a', { media: yt, started: true })
+    const p = new FakePlayer(() => s.clock, 60)
+    let old = false
+    const c = control(a, p, { stale: () => old })
+    p.userPlay()
+    s.clock += 30_000
+    p.calls = []
+    old = true
+    a.setMedia(yt2, 500, true)
+    s.clock += 5000
+    c.reconcile()
+    await flush()
+    expect(p.calls).toEqual([])
+    expect(a.state.media).toEqual(yt2)
+    expect(a.expected()).toBeCloseTo(505, 0)
+  })
+
   it('stays silent, even when its answer comes late', async () => {
     const a = s.add('a', { media: yt, started: true })
     const p = new FakePlayer(() => s.clock)

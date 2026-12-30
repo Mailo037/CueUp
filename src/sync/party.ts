@@ -186,7 +186,7 @@ const VERSION = 2
 type PlaylistAction = 'pl-add' | 'pl-del' | 'pl-move'
 
 type Wire =
-  | { t: 'hi'; name: string; color: string; dev: string; v: number }
+  | { t: 'hi'; name: string; color: string; dev: string; v: number; re?: boolean }
   | { t: 'pol'; key: string; pj: string; sig: string }
   | { t: 'kick'; peer: string; ban: boolean; ts: number; sig: string }
   | ({ t: 'st'; act?: Action; go?: boolean; ref?: boolean; dur: number } & Card & PlayState)
@@ -206,6 +206,8 @@ type Card = {
   age: number
   /** The latest changes were made without anyone else there. */
   solo: boolean
+  /** Nobody was with us but the one we are talking to. */
+  alone: boolean
 }
 
 export interface PartyOptions {
@@ -423,13 +425,17 @@ export class Party {
     // Pressing play while everyone waits for an ad means: go on without them.
     const go = this.held
     if (go) this.skipAds()
-    this.commit({ playing: true, position: at }, 'play', go)
+    this.commit({ playing: true, position: this.place(at) }, 'play', go)
     return true
   }
   pause(at: number): boolean {
     if (!this.allowed('control')) return false
-    this.commit({ playing: false, position: at }, 'pause')
+    this.commit({ playing: false, position: this.place(at) }, 'pause')
     return true
+  }
+  /** Our player may be somewhere else. Without the right to jump, that stays our problem. */
+  private place(at: number): number {
+    return this.jumps(at, this.st.rate) && !this.can(this.selfId, 'seek') ? this.expected() : at
   }
   seek(at: number): boolean {
     if (!this.allowed('seek')) return false
@@ -457,8 +463,10 @@ export class Party {
   /**
    * Our own player shows an ad (or no longer does). Call it as often as you like.
    * `at`: where in the video it cut in, if the player knows. It takes a moment to spot an ad.
+   * At the end: where the video goes on, if the ad was a part of it. Otherwise that is where it stopped.
    */
   setAd(on: boolean, at?: number) {
+    this.checkClock()
     const mine = this.ads.get(this.selfId)
     if (this.closed || (!on && !mine)) return
     if (on && mine) {
@@ -469,17 +477,21 @@ export class Party {
       }
       return
     }
-    const last = this.held && this.waitingFor().length === 1 && !mine?.skip
     if (on) {
       this.setHold(this.selfId, 'on', this.justBefore(at))
       this.logEvent(this.selfId, 'ad', this.expected())
       this.rebuild()
-    } else this.setHold(this.selfId, null)
+    } else this.setHold(this.selfId, null, this.after(this.selfId, at))
     this.castAd(on)
-    // CueUp 1.4 and older don't know about ads and went on. Bring them back to where we are.
-    if (last && !on && this.can(this.selfId, 'control') && [...this.members.values()].some((m) => m.v < VERSION)) {
-      this.commit({ playing: true, position: this.expected() }, 'play')
-    }
+    if (!on) this.fetchOld()
+  }
+
+  /** CueUp 1.4 and older don't know about ads and went on. One of us brings them back to where we are. */
+  private fetchOld() {
+    if (this.held || !this.st.playing || ![...this.members.values()].some((m) => m.v < VERSION)) return
+    if (!this.can(this.selfId, 'control')) return
+    for (const [id, m] of this.members) if (id < this.selfId && m.v >= VERSION && this.can(id, 'control')) return
+    this.commit({ playing: true, position: this.expected() }, 'play')
   }
 
   /** The player knows how long the video is. */
@@ -752,9 +764,12 @@ export class Party {
   private needs(media: Media | null, playing: boolean, position: number, rate: number): Perm | null {
     const cur = this.st
     if (JSON.stringify(media) !== JSON.stringify(cur.media)) return 'media'
-    if (playing !== cur.playing) return 'control'
-    if (Math.abs(rate - cur.rate) > 0.01 || Math.abs(position - this.expected()) > 2) return 'seek'
-    return null
+    if (this.jumps(position, rate) && playing === cur.playing) return 'seek'
+    return playing !== cur.playing ? 'control' : null
+  }
+
+  private jumps(position: number, rate: number): boolean {
+    return Math.abs(rate - this.st.rate) > 0.01 || Math.abs(position - this.expected()) > 2
   }
 
   /** Host: change the rules, sign them and send them to everyone. Changes run one after another. */
@@ -901,7 +916,12 @@ export class Party {
 
   private card(): Card {
     const now = this.now()
-    return { lin: this.lin, age: Math.max(0, now - this.born), solo: this.solo && (!this.members.size || now - this.linkAt < FRESH_MS) }
+    return {
+      lin: this.lin,
+      age: Math.max(0, now - this.born),
+      solo: this.solo && (!this.members.size || now - this.linkAt < FRESH_MS),
+      alone: this.members.size < 2,
+    }
   }
 
   private sendState(to: string, ref = false) {
@@ -948,7 +968,9 @@ export class Party {
     const m = this.members.get(id)
     if (!m) return
     const wasHost = this.isHost(id)
+    const waited = this.held
     this.forget(id)
+    if (waited) this.fetchOld()
     this.logEvent(id, 'left', this.expected(), m)
     // The host's other tab is gone. The rules still name it, so sign them again.
     if (this.ident && wasHost) this.publish(() => ({}))
@@ -972,7 +994,11 @@ export class Party {
     if (msg.t === 'pol') return this.onPolicy(msg)
     if (msg.t === 'kick') return this.onKick(msg)
     // Everyone else says hello first.
-    if (!this.members.has(from)) return
+    if (!this.members.has(from)) {
+      // CueUp 1.4 says what it shares before it says hello. Only members count as owners anyway.
+      if (msg.t === 'have' || msg.t === 'gone') this.files.onWire(msg, from)
+      return
+    }
     switch (msg.t) {
       case 'st':
         return this.onState(msg, from)
@@ -1030,7 +1056,10 @@ export class Party {
       this.dropPeer(from)
       return
     }
-    if (!known && !this.members.size) this.linkAt = this.now()
+    if (!known && !this.members.size) {
+      this.linkAt = this.now()
+      if (this.ads.get(this.selfId)?.skip === false) this.unsure = this.linkAt
+    }
     this.members.set(from, {
       id: from,
       name,
@@ -1042,6 +1071,8 @@ export class Party {
       deny: [],
       v: num(msg.v, 1, 1000) ?? 1,
     })
+    // They may have lost sight of us while we still knew them, or the other way round.
+    if (msg.re !== true) this.t.send({ ...this.hello(), re: true }, from)
     if (!known) {
       // Don't list everyone who was already here when we arrived.
       if (this.settled) this.logEvent(from, 'joined', this.expected())
@@ -1104,8 +1135,8 @@ export class Party {
 
   private onState(msg: Record<string, unknown>, from: string) {
     const rev = count(msg.rev)
-    const position = num(msg.position, 0, 1e7)
-    const rate = num(msg.rate, 0.05, 4)
+    let position = num(msg.position, 0, 1e7)
+    let rate = num(msg.rate, 0.05, 4)
     const by = msg.by
     const playing = msg.playing
     if (rev === null || position === null || rate === null || typeof by !== 'string' || typeof playing !== 'boolean') return
@@ -1134,6 +1165,8 @@ export class Party {
       !this.ident &&
       (this.isHost(from) || (this.mayChange(from, need) && !this.mayChange(this.selfId, need)))
 
+    // Only our clock is wrong. Nobody changed anything.
+    const known = this.unsure !== null && !act && rev === this.st.rev && by === this.st.by
     let take: boolean
     if (overruled) take = lin !== this.lin || rev !== this.st.rev || by !== this.st.by
     else if (lin && lin !== this.lin) {
@@ -1146,18 +1179,23 @@ export class Party {
         if (theirs && msg.ref !== true && (act || !met)) this.offer(from, true)
         return
       }
-    } else if (!act && met && lin && mine.solo !== (msg.solo === true)) {
+    } else if (!act && met && lin && mine.solo !== (msg.solo === true) && !(mine.alone && msg.alone === true)) {
       take = mine.solo
-    } else if (this.unsure !== null && !act && rev === this.st.rev && by === this.st.by) {
+    } else if (known) {
       take = true
     } else take = this.wins(rev, by)
     if (!take) return
 
-    if (!act && !fresh && !this.mayChange(from, need)) {
+    if (!act && !fresh && !known && !this.mayChange(from, need)) {
       this.offer(from, true)
       return
     }
 
+    // Play and pause don't bring a jump along from someone who may not jump.
+    if (need === 'control' && (act || !fresh) && this.jumps(position, rate) && !this.may(from, 'seek')) {
+      position = this.expected()
+      rate = this.st.rate
+    }
     const moved = !!lin && lin !== this.lin
     const queueId = typeof msg.queueId === 'string' && msg.queueId ? msg.queueId.slice(0, 24) : null
     this.become({ media, playing, position, rate, rev, by, queueId })
@@ -1261,6 +1299,14 @@ export class Party {
     return typeof at === 'number' && at <= now && now - at < 5 ? at : undefined
   }
 
+  /** Where an ad may let the video go on: no further than the time that passed meanwhile. */
+  private after(id: string, at: number | null | undefined): number | undefined {
+    const ad = this.ads.get(id)
+    if (!ad || ad.skip || !this.held || typeof at !== 'number') return undefined
+    const off = at - this.st.position
+    return off > -5 && off < ((this.now() - ad.since) / 1000) * Math.max(1, this.st.rate) + 5 ? at : undefined
+  }
+
   /** Someone's ad starts or ends. The party's clock stops and starts with it, at `where` if given. */
   private setHold(id: string, on: 'on' | null, where?: number) {
     const was = this.held
@@ -1272,7 +1318,7 @@ export class Party {
       this.ads.delete(id)
       if (known.skip) this.quiet.set(id, this.now() + AD_QUIET_MS)
     }
-    if (was !== this.held) {
+    if (was !== this.held || (!on && where !== undefined)) {
       this.st = { ...this.st, position: where ?? at }
       this.anchor = this.now()
     }
@@ -1308,21 +1354,22 @@ export class Party {
     }
     if (!known) return
     // Everyone starts again at the same place: where the one with the ad is.
-    const close = same && Math.abs(at - this.st.position) < 5
-    this.setHold(from, null, close ? at + (this.st.rate * this.latency(from)) / 1000 : undefined)
+    this.setHold(from, null, same ? this.after(from, at + (this.st.rate * this.latency(from)) / 1000) : undefined)
+    if (!known.skip) this.fetchOld()
   }
 
   // ---------- timers ----------
 
   /** After sleep our clock is behind. Don't tell anyone the time until someone told us. */
   private checkClock() {
-    if (!this.wall) return
     const now = this.now()
-    const wall = this.wall()
-    const lost = wall - this.lastWall - (now - this.lastNow)
+    const wall = this.wall?.() ?? 0
+    const gone = now - this.lastNow
+    const lost = this.wall ? wall - this.lastWall - gone : 0
     this.lastWall = wall
     this.lastNow = now
-    if (lost > 2000) {
+    // Silent for so long during our own ad: the others went on without us.
+    if (lost > 2000 || (gone > AD_TIMEOUT_MS && this.ads.get(this.selfId)?.skip === false)) {
       this.unsure = now
       this.cast({ t: 'ask' } satisfies Wire)
     }
@@ -1333,13 +1380,17 @@ export class Party {
     const now = this.now()
     // Nobody answered, so nobody knows better.
     if (this.unsure !== null && this.members.size && now - Math.max(this.unsure, this.linkAt) > 10_000) this.unsure = null
-    for (const [id, a] of [...this.ads]) if (id !== this.selfId && now - a.at > AD_TIMEOUT_MS) this.setHold(id, null)
+    for (const [id, a] of [...this.ads])
+      if (id !== this.selfId && now - a.at > AD_TIMEOUT_MS) {
+        this.setHold(id, null)
+        if (!a.skip) this.fetchOld()
+      }
     if (this.ads.get(this.selfId)?.skip === false) this.castAd(true)
     this.beat++
     if (!this.st.media || !this.members.size || this.unsure !== null || !this.isKeeper()) return
     // While paused, now and then is enough: it only shows whether everyone got the last change.
     if ((!this.st.playing || this.held) && this.beat % 4) return
-    this.cast({
+    const tk = {
       t: 'tk',
       rev: this.st.rev,
       by: this.st.by,
@@ -1347,7 +1398,9 @@ export class Party {
       lin: this.lin,
       pr: this.plRev,
       dur: this.dur,
-    } satisfies Wire)
+    } satisfies Wire
+    // Older versions play on during an ad. A clock that stands still would throw them back every time.
+    for (const [id, m] of this.members) if (!this.held || m.v >= VERSION) this.t.send(tk, id)
   }
 
   private pingAll() {

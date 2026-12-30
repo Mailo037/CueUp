@@ -19,6 +19,8 @@ export interface ControllerOptions {
   now?: () => number
   /** Is the page out of sight in a way that makes phones stop the video by themselves? */
   background?: () => boolean
+  /** Has the party moved on to a video that this player is not for? It is about to be replaced. */
+  stale?: () => boolean
 }
 
 const SEEK_NOTICE = 1.0
@@ -67,7 +69,7 @@ export class SyncController {
     player.on((e) => {
       if (this.dead) return
       if (e.type === 'error') return opts.onError?.(e.code)
-      if (e.type === 'ad') return this.setAd(e.on, e.time)
+      if (e.type === 'ad') return this.setAd(e.on, e.time, e.paused)
       if (this.ad) return
       const s = party.state
       const playing = this.running()
@@ -127,18 +129,22 @@ export class SyncController {
     return this.party.state.playing && !this.party.held
   }
 
-  private setAd(on: boolean, time?: number) {
+  private setAd(on: boolean, time?: number, paused = false) {
     if (on === this.ad) return
+    // Pressing play can bring an ad first. Then the video runs, and nobody has heard of it yet.
+    // Look before the party hears about the end of the ad: it would put the player back to "paused".
+    const ran = !on && this.pausedAt === this.key() && this.player.isPlaying()
     this.ad = on
     this.ownSeek = null
     this.setBlocked(false)
     if (on && this.roomFor?.key === this.key() && this.now() - this.roomFor.at < AD_COMES_MS) this.party.play(time ?? this.player.getTime())
     this.roomFor = null
     if (on) this.pausedAt = this.started && !this.party.state.playing ? this.key() : null
+    // Whoever pauses during an ad wants a break. Say so first, or the others start for a moment.
+    if (paused && this.party.state.playing) this.party.pause(this.party.expected())
     this.party.setAd(on, time)
     if (on) return
-    // Pressing play can bring an ad first. Then the video runs, and nobody has heard of it yet.
-    if (this.pausedAt === this.key() && this.player.ready && this.player.isPlaying()) this.party.play(this.player.getTime())
+    if (ran) this.party.play(this.player.getTime())
     this.revert()
   }
 
@@ -185,7 +191,7 @@ export class SyncController {
   }
 
   reconcile() {
-    if (this.busy || this.dead) return
+    if (this.busy || this.dead || this.opts.stale?.()) return
     this.busy = true
     try {
       this.apply()

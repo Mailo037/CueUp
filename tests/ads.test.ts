@@ -205,6 +205,86 @@ describe('Ads', () => {
     expect(a.expected()).toBeCloseTo(130, 0)
   })
 
+  it('goes on after an ad that was a part of the film, at the place where it ended', async () => {
+    const [a, b, c] = [s.add('a', { media: page, started: true }), s.add('b'), s.add('c')]
+    await flush()
+    a.play(0)
+    await flush()
+    s.clock += 100_000
+    // Two people have the same ad in their stream. Its clock is the film's clock.
+    a.setAd(true, 99)
+    b.setAd(true, 99)
+    await flush()
+    s.clock += 20_000
+    a.setAd(false, 119)
+    await flush()
+    s.clock += 1000
+    b.setAd(false, 119.5)
+    await flush()
+    for (const p of [a, b, c]) {
+      expect(p.held).toBe(false)
+      expect(p.expected()).toBeCloseTo(119.5, 0)
+    }
+    // No jump further than the time that passed.
+    s.clock += 80_000
+    b.setAd(true)
+    await flush()
+    s.clock += 10_000
+    b.setAd(false, 3000)
+    await flush()
+    for (const p of [a, b, c]) expect(p.expected()).toBeCloseTo(199.5, 0)
+  })
+
+  it('a pause during the ad is a pause for everyone, and nobody starts for a moment', async () => {
+    const a = s.add('a', { media: yt, started: true })
+    const b = s.add('b')
+    const [pa, pb] = [new FakePlayer(() => s.clock), new FakePlayer(() => s.clock)]
+    for (const [p, x] of [
+      [a, pa],
+      [b, pb],
+    ] as const)
+      ctls.push(new SyncController(p, x, { now: () => s.clock }))
+    await flush()
+    pa.userPlay()
+    await flush()
+    s.clock += 60_000
+    pb.ev.emit({ type: 'ad', on: true, time: 60 })
+    await flush()
+    expect(pa.paused).toBe(true)
+    pa.calls = []
+    pb.paused = true
+    pb.ev.emit({ type: 'ad', on: false, paused: true })
+    await flush()
+    expect(pa.calls).not.toContain('play')
+    for (const p of [a, b]) {
+      expect(p.held).toBe(false)
+      expect(p.state.playing).toBe(false)
+      expect(p.expected()).toBeCloseTo(60, 0)
+    }
+  })
+
+  it('an ad right after pressing play delays the start, and does not undo it', async () => {
+    const a = s.add('a', { media: page, started: true })
+    const b = s.add('b')
+    const [pa, pb] = [new FakePlayer(() => s.clock), new FakePlayer(() => s.clock)]
+    const ca = new SyncController(a, pa, { now: () => s.clock })
+    ctls.push(ca, new SyncController(b, pb, { now: () => s.clock }))
+    await flush()
+    // The site answers the click with an ad before the film. The film's own "play" comes out as part of it.
+    pa.ev.emit({ type: 'ad', on: true, time: 0 })
+    pa.paused = false
+    s.clock += 15_000
+    ca.reconcile()
+    await flush()
+    expect(pb.paused).toBe(true)
+    pa.seek(0)
+    pa.ev.emit({ type: 'ad', on: false })
+    await flush()
+    expect(a.state.playing).toBe(true)
+    expect(pb.paused).toBe(false)
+    expect(pb.getTime()).toBeCloseTo(0, 0)
+  })
+
   it('brings CueUp 1.4 back to the right place, which knows nothing about ads', async () => {
     const a = s.add('a', { media: yt, started: true })
     const old = s.net.connect('old')

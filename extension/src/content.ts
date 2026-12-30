@@ -48,6 +48,7 @@ function boot() {
       rate: v?.playbackRate ?? 1,
       buffering: !!film?.buffering || (!!v?.seeking && !film?.ad),
       ad: !!film?.ad,
+      through: !!film?.through,
       gen: film?.gen ?? 0,
       score: film?.score ?? 0,
       main: !!film?.main,
@@ -74,15 +75,17 @@ function boot() {
     let ok = true
     const v = film?.video
     // The ad runs on its own. What the party wants comes after it.
-    if (v && !film?.ad) {
+    if (v && film?.steerable()) {
       if (m.c === 'play') {
         try {
           await v.play()
         } catch (err) {
           ok = !(err instanceof DOMException && err.name === 'NotAllowedError')
         }
-      } else if (m.c === 'pause') v.pause()
-      else if (m.c === 'seek' && typeof m.v === 'number') v.currentTime = m.v
+      } else if (m.c === 'pause') {
+        film.rest()
+        v.pause()
+      } else if (m.c === 'seek' && typeof m.v === 'number') v.currentTime = m.v
       else if (m.c === 'rate' && typeof m.v === 'number') v.playbackRate = m.v
     }
     post({ t: 'res', id: m.id, ok })

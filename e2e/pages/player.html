@@ -94,6 +94,33 @@
       player.classList.add('is-ad-playing')
       setTimeout(() => player.classList.remove('is-ad-playing'), ms)
     }
+    /** The ad is a part of the stream: the film's own clock runs on, and the player counts down. */
+    window.adStitched = (from, to) => {
+      let el = null
+      setInterval(() => {
+        const t = film.currentTime
+        const on = t >= from && t < to
+        if (on) {
+          el ??= label('')
+          el.textContent = `Werbung · 0:0${Math.ceil(to - t)}`
+        } else if (el) {
+          el.remove()
+          el = null
+        }
+      }, 30)
+    }
+    /** Controls that come up while the film is paused: audio description, and a menu about ads. */
+    window.controls = () => {
+      const bar = label('')
+      bar.innerHTML = '<button>AD</button> <button>Werbung</button>'
+      const hint = label('Werbung')
+      hint.style.bottom = '60px'
+      const show = () => {
+        bar.hidden = hint.hidden = !film.paused
+      }
+      for (const n of ['play', 'pause']) film.addEventListener(n, show)
+      show()
+    }
     /** A banner under a running film is no reason to stop. */
     window.banner = () => label('Anzeige')
     window.next = (how) => {
@@ -102,7 +129,17 @@
       if (how === 'load') return void (location.href = url)
       if (how !== 'silent') history.pushState(null, '', url)
       film.pause()
-      if (how === 'element') {
+      if (how === 'ad') {
+        // An ad first, and the page says so a little longer than it lasts.
+        player.classList.add('ad-showing')
+        film.src = AD
+        film.onended = () => {
+          film.onended = null
+          film.src = EPISODES[ep - 1]
+          film.play()
+          setTimeout(() => player.classList.remove('ad-showing'), 700)
+        }
+      } else if (how === 'element') {
         film.remove()
         film = add(EPISODES[ep - 1])
       } else film.src = EPISODES[ep - 1]

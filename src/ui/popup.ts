@@ -20,6 +20,7 @@ export function usePopup(open: boolean, close: () => void) {
     const button = box.querySelector<HTMLElement>('[aria-haspopup]')
     const items = () => [...(panel?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])]
     const isMenu = panel?.getAttribute('role') === 'menu'
+    if (panel) panel.inert = false
     const start = panel?.querySelector<HTMLElement>('[aria-checked="true"]') ?? items()[0]
     start?.focus({ preventScroll: true })
 
@@ -48,7 +49,12 @@ export function usePopup(open: boolean, close: () => void) {
       if (to >= 0) {
         e.preventDefault()
         list[to]?.focus()
-      } else if (e.key === 'Tab') latest.current()
+      } else if (e.key === 'Tab') {
+        // It fades out for a moment and must not catch the focus. The browser goes on from the button.
+        panel.inert = true
+        button?.focus()
+        latest.current()
+      }
     }
     // Something in here had the focus and is about to disappear: don't lose the place on the page.
     const onChosen = () => {

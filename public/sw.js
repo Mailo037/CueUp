@@ -56,13 +56,16 @@ self.addEventListener('fetch', (e) => {
   }
 
   if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/')) {
+    // A page in place of a script means: this file is gone since the last release.
+    const good = (res) => res.ok && !isHtml(res)
     e.respondWith(
-      caches.match(req).then(
-        (hit) =>
-          hit ||
-          // A page in place of a script means: this file is gone since the last release.
-          fetch(req).then((res) => (res.ok && !isHtml(res) ? keep(req, res) : res)),
-      ),
+      caches.match(req).then(async (hit) => {
+        if (hit) return hit
+        let res = await fetch(req)
+        // The browser may remember that it was gone, although it is back after a rollback.
+        if (!good(res)) res = await fetch(req, { cache: 'reload' })
+        return good(res) ? keep(req, res) : res
+      }),
     )
   }
 })

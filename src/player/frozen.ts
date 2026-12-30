@@ -9,6 +9,8 @@ export class FrozenClock {
   /** The last place the clock was seen moving. */
   at = 0
   private since = 0
+  /** Standing still, but not for long enough to call it an ad. */
+  still = false
   private looks = 0
 
   /** Is this an ad? `sure`: something else already says so. */
@@ -17,9 +19,11 @@ export class FrozenClock {
       if (!sure) this.at = time
       this.since = now
       this.looks = 0
+      this.still = false
       return sure
     }
     this.looks++
+    this.still = now - this.since > 500
     return sure || (this.looks >= LOOKS && now - this.since >= FROZEN_MS)
   }
 }

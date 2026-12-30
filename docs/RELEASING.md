@@ -69,7 +69,7 @@ Gibt es das Release schon, macht der Release-Ablauf nichts. Man kann ihn im Tab 
 
 ## Wenn etwas schiefgeht
 
-- **Seite kaputt:** In Vercel beim Projekt „cueup“ unter Deployments die letzte gute Version wählen und „Instant Rollback“. Danach den Fehler beheben und eine neue Version (letzte Zahl +1) veröffentlichen.
+- **Seite kaputt:** In Vercel beim Projekt „cueup“ unter Deployments die letzte gute Version wählen und „Instant Rollback“. Danach den Fehler beheben und eine neue Version (letzte Zahl +1) veröffentlichen. Achtung: Nach einem Rollback stellt Vercel neue Versionen nicht mehr von selbst live. Ist die neue Version fertig gebaut, im Projekt bei der Produktions-Kachel auf „Manage“ klicken, sie auswählen und bestätigen (oder `vercel promote <Adresse der Version>`). Ab dann geht es wieder automatisch. ([Vercel](https://vercel.com/docs/instant-rollback))
 - **Release falsch:** Auf GitHub das Release und den Tag löschen, Fehler beheben, erneut auf `main` pushen (gleiche Nummer) oder den Release-Ablauf von Hand starten.
 
 ## Android-App signieren

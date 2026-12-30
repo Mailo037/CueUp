@@ -18,6 +18,19 @@ test('menus work with the keyboard (39)', async ({ context, code }) => {
   await lena.keyboard.press('Escape')
   await expect(design).toBeFocused()
   await expect(lena.getByRole('menu')).toHaveCount(0)
+  // Tab closes it as well, and goes on right after the button.
+  await lena.keyboard.press('Enter')
+  await expect(
+    lena
+      .getByRole('menuitemradio', { name: 'Kino' })
+      .or(lena.getByRole('menuitemradio', { name: 'Klar' }))
+      .first(),
+  ).toBeVisible()
+  await lena.keyboard.press('Tab')
+  await expect(lena.getByRole('menu')).toHaveCount(0)
+  expect(await lena.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY')
+  await lena.keyboard.press('Shift+Tab')
+  await expect(design).toBeFocused()
   // Rights of one person: checkboxes, so it's a dialog.
   await lena.getByRole('button', { name: 'Optionen für Tom' }).press('Enter')
   await expect(lena.getByRole('dialog', { name: 'Optionen für Tom' })).toBeVisible()

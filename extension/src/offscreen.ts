@@ -233,7 +233,8 @@ function look() {
     toUis({ t: 'session', session })
   }
   const f = tab.film
-  setFlags({ hasVideo: !!f, frames: f?.ready ? [] : tab.outside })
+  // A teaser next to an embedded player is not the film. Ads come in frames as well, those don't count.
+  setFlags({ hasVideo: !!f, frames: tab.ad || f?.main ? [] : tab.outside })
   if (!party) return
   const snap = party.getSnapshot()
   if (snap.removed) {
@@ -354,6 +355,8 @@ function onUi(port: Port, m: FromUi) {
     case 'here': {
       const media = party?.state.media
       if (media && tab.url) accepted = { media: keyOf(media), url: tab.url }
+      last = null
+      movedAt = null
       return review()
     }
     case 'chat':

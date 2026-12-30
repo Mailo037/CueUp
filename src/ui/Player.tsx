@@ -96,10 +96,11 @@ export function Player({
       } else v.src = media.url
       adapter = new VideoAdapter(v)
       if (media.kind === 'local') {
-        // Code 4: the browser can't play this file. Only true if any of it got here, otherwise it just didn't arrive.
-        v.addEventListener('error', () =>
-          setError(v.error?.code === 4 && (mine || party.files.arrived(media.id)) ? 'file-format' : 'file-away'),
-        )
+        // The browser can't play this file. Only true if any of it got here, otherwise it just didn't arrive (2: network).
+        v.addEventListener('error', () => {
+          const here = mine || (v.error?.code !== MediaError.MEDIA_ERR_NETWORK && party.files.arrived(media.id))
+          setError(here ? 'file-format' : 'file-away')
+        })
       }
     }
     const ctl = new SyncController(party, adapter, {
@@ -107,6 +108,7 @@ export function Player({
       onBlocked: setBlocked,
       onError: (code) => setError((e) => e ?? code),
       background,
+      stale: () => !party.state.media || mediaKey(party.state.media) !== mediaKey(media),
     })
     ctlRef.current = ctl
     const wake = () => !document.hidden && ctl.wake()

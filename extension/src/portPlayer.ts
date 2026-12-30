@@ -11,6 +11,7 @@ export const NOTHING: VideoState = {
   rate: 1,
   buffering: false,
   ad: false,
+  through: false,
   gen: 0,
   score: 0,
   main: false,
@@ -39,7 +40,7 @@ export class PortPlayer implements PlayerAdapter {
       // The ad first: whoever hears "ready" may touch the player.
       if (ad !== this.ad) {
         this.ad = ad
-        this.ev.emit({ type: 'ad', on: ad, time: m.time })
+        this.ev.emit({ type: 'ad', on: ad, time: ad || m.through ? m.time : undefined })
       }
       if (m.ready !== this.ready) {
         this.ready = m.ready

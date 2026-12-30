@@ -26,6 +26,7 @@ import { ReactionBar, Reactions } from '../../src/ui/Reactions'
 import { statusKind, statusLabel } from '../../src/ui/status'
 import { useSnapshot, type Me } from '../../src/ui/useParty'
 import { PANEL_PORT, type Session } from './bridge'
+import { FILM_AREA } from './dom'
 import { IconFloat } from './icons'
 import { Access, Away, partyLink, WEB } from './notices'
 import { hostOf } from './page'
@@ -88,20 +89,27 @@ function useCurrentTab(): TabInfo | null {
   return tab
 }
 
+type Peek = { videos: number; biggest: number; frames: { origin: string; size: number }[] }
+
 /** Runs in every frame of the page: are there videos, and big frames that may hold one? */
-function peek(): { videos: number; frames: string[] } {
+function peek(): Peek {
   const roots: ParentNode[] = [document]
-  const frames: string[] = []
+  const frames: Peek['frames'] = []
   let videos = 0
+  let biggest = 0
   // The list grows while we walk through it.
   for (const root of roots) {
-    videos += root.querySelectorAll('video').length
+    for (const v of root.querySelectorAll('video')) {
+      videos++
+      const r = v.getBoundingClientRect()
+      if (!v.checkVisibility || v.checkVisibility()) biggest = Math.max(biggest, r.width * r.height)
+    }
     for (const f of root.querySelectorAll('iframe')) {
       const r = f.getBoundingClientRect()
       if (r.width * r.height < innerWidth * innerHeight * 0.15) continue
       try {
         const u = new URL(f.src)
-        if (/^https?:$/.test(u.protocol) && u.origin !== location.origin) frames.push(u.origin)
+        if (/^https?:$/.test(u.protocol) && u.origin !== location.origin) frames.push({ origin: u.origin, size: r.width * r.height })
       } catch {
         /* about:blank and the like */
       }
@@ -112,7 +120,7 @@ function peek(): { videos: number; frames: string[] } {
       if (inner) roots.push(inner)
     }
   }
-  return { videos, frames }
+  return { videos, biggest, frames }
 }
 
 async function detect(tab: TabInfo): Promise<Mode> {
@@ -125,8 +133,11 @@ async function detect(tab: TabInfo): Promise<Mode> {
   try {
     const found = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: peek })
     const videos = found.reduce((n, f) => n + (f.result?.videos ?? 0), 0)
-    const frames = [...new Set(found.flatMap((f) => f.result?.frames ?? []))]
-    return { kind: videos || frames.length ? 'page' : 'novideo', frames: videos ? [] : frames }
+    // The film may sit in a frame we can't look into, next to a small teaser that we can see.
+    const biggest = Math.max(0, ...found.map((f) => f.result?.biggest ?? 0))
+    const outside = biggest > FILM_AREA ? [] : found.flatMap((f) => f.result?.frames ?? []).filter((x) => x.size > biggest)
+    const frames = [...new Set(outside.map((x) => x.origin))]
+    return { kind: videos || frames.length ? 'page' : 'novideo', frames }
   } catch {
     // No access yet. We'll ask when you start.
     return { kind: 'page', frames: [] }
@@ -441,8 +452,7 @@ function PartyView({ session, current }: { session: Session; current: TabInfo | 
           </div>
         )}
         {snap && <DeniedToast denied={snap.denied} />}
-        {snap && <AdBanner party={link.party} snap={snap} className="sp-notice sp-notice-strong" />}
-        {snap?.ads.some((a) => a.self) && snap.held && <p className="sp-notice">{t.ads.self}</p>}
+        {snap && <AdBanner party={link.party} snap={snap} own className="sp-notice sp-notice-strong" />}
         {(snap?.status === 'offline' || snap?.status === 'blocked') && (
           <p className="sp-notice sp-notice-strong">{snap.status === 'offline' ? t.offlineBody : t.netBlockedBody}</p>
         )}

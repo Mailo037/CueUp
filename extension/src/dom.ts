@@ -12,6 +12,9 @@ export function shadowOf(el: Element): ShadowRoot | null {
   }
 }
 
+/** Every film is at least this big on the page (400 x 225), unless the window is tiny. */
+export const FILM_AREA = 90_000
+
 const ROOTS_MS = 2000
 let roots: ShadowRoot[] = []
 let rootsAt = -Infinity

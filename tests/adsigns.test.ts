@@ -23,6 +23,7 @@ describe('Texts on the player', () => {
     'Das Video geht nach der Werbung weiter',
     'Your video will resume after the ad',
     'Publicité 0:12',
+    'Passer la pub',
   ])('%s: only during an ad', (s) => expect(readText(s)).toBe('strong'))
 
   it.each(['Werbung', 'Ad', '• Ad •', 'Advertisement', 'WERBUNG'])('%s: a label', (s) => expect(readText(s)).toBe('label'))
@@ -42,6 +43,13 @@ describe('Texts on the player', () => {
     'Download 3 of 8',
     'Werbungskosten 2024',
     'Leader 1/2',
+    // On a button: audio description.
+    'AD',
+    ' AD ',
+    // What people say in films.
+    "Let's skip the pub tonight",
+    'I will see you after the pub',
+    'Nach der Anzeige bei der Polizei war alles anders',
   ])('%s: nothing', (s) => expect(readText(s)).toBeNull())
 
   it('is careful with "Anzeige", which also means display', () => expect(readText('Anzeige')).toBe('weak'))
@@ -78,6 +86,11 @@ describe('Classes and data on the player', () => {
     'gradient-on',
     'ad-free-mode',
     'ad-markers-visible',
+    // The site has ads, but none is running.
+    'has-ads',
+    'is-ad-supported',
+    'ads-on-page',
+    'has-ad-slot',
   ])('not %s', (c) => expect(readClass(c)).toBe(false))
 
   it('reads data attributes', () => {
@@ -88,5 +101,7 @@ describe('Classes and data on the player', () => {
     expect(readData('data-player-mode', 'ad-break')).toBe(true)
     expect(readData('data-ads-enabled', 'true')).toBe(false)
     expect(readData('data-ad-slot', '1')).toBe(false)
+    expect(readData('data-ads', 'true')).toBe(false)
+    expect(readData('data-has-ads', 'true')).toBe(false)
   })
 })

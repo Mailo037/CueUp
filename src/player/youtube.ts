@@ -28,6 +28,9 @@ declare global {
   }
 }
 
+/** So long may our own seek take to show up on the clock. */
+const SEEK_SHOWS_MS = 5000
+
 const S = { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 }
 
 let apiPromise: Promise<YTNamespace> | null = null
@@ -60,6 +63,10 @@ export class YouTubeAdapter implements PlayerAdapter {
   private pauseTimer: ReturnType<typeof setTimeout> | null = null
   private lastT = 0
   private lastWall = 0
+  /** The clock at the last look. */
+  private seen = { time: 0, at: 0 }
+  /** Our own seek, until the clock shows it. */
+  private aim: { from: number; at: number } | null = null
   private state = S.UNSTARTED
   private dead = false
   private frozen = new FrozenClock()
@@ -106,15 +113,17 @@ export class YouTubeAdapter implements PlayerAdapter {
       clearTimeout(this.pauseTimer)
       this.pauseTimer = null
     }
-    // Whoever pauses during an ad wants a break. That is a normal pause.
-    if (this.ad && s !== S.PLAYING && s !== S.BUFFERING) this.watchClock()
+    if (this.ad && s !== S.PLAYING && s !== S.BUFFERING && s !== S.PAUSED) this.watchClock()
     if (s === S.PLAYING) this.ev.emit({ type: 'play' })
     else if (s === S.ENDED) this.ev.emit({ type: 'ended' })
     else if (s === S.PAUSED) {
       // Dragging the progress bar pauses for a moment. Only report a pause that sticks.
       this.pauseTimer = setTimeout(() => {
         this.pauseTimer = null
-        if (this.state === S.PAUSED) this.ev.emit({ type: 'pause' })
+        if (this.state !== S.PAUSED) return
+        // Whoever pauses during an ad wants a break. That is a normal pause.
+        if (this.ad) this.watchClock()
+        this.ev.emit({ type: 'pause' })
       }, 350)
     }
   }
@@ -123,27 +132,46 @@ export class YouTubeAdapter implements PlayerAdapter {
     if (!this.p) return
     const t = this.getTime()
     const wall = performance.now()
-    if (this.lookForAd(t, wall)) {
-      this.lastT = t
-      this.lastWall = wall
-      return
-    }
+    const was = this.ad
+    // At the end of an ad the controller puts the video where it belongs. Our `t` is old by then.
+    if (this.lookForAd(t, wall) || was) return
     const moving = this.state === S.PLAYING
     const advance = moving ? ((wall - this.lastWall) / 1000) * this.getRate() : 0
-    if (Math.abs(t - this.lastT - advance) > 1.2) this.ev.emit({ type: 'seek', time: t })
-    this.lastT = t
+    const jumped = Math.abs(t - this.lastT - advance) > 1.2
     this.lastWall = wall
+    if (jumped && this.lost(t, wall)) return
+    this.aim = null
+    this.lastT = t
+    if (jumped) this.ev.emit({ type: 'seek', time: t })
+  }
+
+  /** The clock goes on as if we had never moved it. That is an ad which has just begun, and not the viewer. */
+  private lost(t: number, wall: number): boolean {
+    if (!this.aim || wall - this.aim.at > SEEK_SHOWS_MS) return false
+    const since = t - this.aim.from
+    return since > -0.1 && since < ((wall - this.aim.at) / 1000) * this.getRate() + 0.5
   }
 
   private lookForAd(t: number, wall: number): boolean {
-    const d = this.getDuration()
+    // Not sure yet that this pause sticks.
+    if (this.ad && this.pauseTimer) return true
+    const d = this.p?.getDuration?.() ?? 0
     const playing = this.state === S.PLAYING
     const sure = this.p?.getAdState?.() === 1 || (playing && d > 0 && d <= 300 && d < this.full / 2)
-    if (!sure) this.full = Math.max(this.full, d)
+    // An ad before the video has a length of its own. Only a clock that runs is the video's.
+    const step = t - this.seen.time
+    const runs = playing && step > 0.05 && step < ((wall - this.seen.at) / 1000) * this.getRate() + 0.5
+    this.seen = { time: t, at: wall }
+    if (!sure && runs) this.full = Math.max(this.full, d)
     const ad = this.frozen.look(playing, t, wall, sure)
+    if (ad || this.ad) {
+      this.lastT = t
+      this.lastWall = wall
+      this.aim = null
+    }
     if (ad !== this.ad) {
       this.ad = ad
-      this.ev.emit({ type: 'ad', on: ad, time: this.frozen.at })
+      this.ev.emit({ type: 'ad', on: ad, time: ad ? this.frozen.at : undefined, paused: !ad && this.state === S.PAUSED })
     }
     return ad
   }
@@ -154,15 +182,16 @@ export class YouTubeAdapter implements PlayerAdapter {
   getTime() {
     return this.p?.getCurrentTime?.() ?? 0
   }
+  /** 0 until the video runs. Before that it could be the length of an ad. */
   getDuration() {
-    return this.p?.getDuration?.() ?? 0
+    return this.full
   }
   isPlaying() {
     // While a pause is still being confirmed, keep treating the player as playing.
     return this.state === S.PLAYING || this.state === S.BUFFERING || this.pauseTimer !== null
   }
   isBuffering() {
-    return this.state === S.BUFFERING
+    return this.state === S.BUFFERING || this.frozen.still
   }
   async play() {
     if (!this.p) return false
@@ -178,9 +207,11 @@ export class YouTubeAdapter implements PlayerAdapter {
   }
   seek(t: number) {
     if (!this.p) return
+    const now = performance.now()
+    this.aim = { from: this.getTime(), at: now }
     this.p.seekTo(t, true)
     this.lastT = t
-    this.lastWall = performance.now()
+    this.lastWall = now
   }
   getRate() {
     return this.p?.getPlaybackRate?.() ?? 1

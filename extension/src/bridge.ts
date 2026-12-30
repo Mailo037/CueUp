@@ -56,6 +56,8 @@ export type VideoState = {
   rate: number
   buffering: boolean
   ad: boolean
+  /** The last ad was a part of the film, so the film goes on where the ad ended. */
+  through: boolean
   /** Another number means another film. */
   gen: number
   /** How much of the page the video fills. 0: no video here. */
