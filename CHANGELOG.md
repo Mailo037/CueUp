@@ -1,5 +1,39 @@
 # Versionen
 
+## v1.5.0
+
+**Pause bei Werbung**
+- Läuft bei jemandem Werbung, wartet die ganze Party. Alle sehen, bei wem sie läuft, und danach geht es für alle an derselben Stelle weiter.
+- Das geht auf der Webseite bei YouTube und mit der Erweiterung auf jeder Seite mit eigenem Player.
+- Wer nicht warten will, drückt auf „Nicht warten“.
+
+**Erweiterung**
+- Die nächste Folge startet für alle bei 0:00. Die anderen bekommen „Mitkommen“ angeboten.
+- Videos in eingebetteten Playern werden gefunden. Fehlt der Zugriff auf eine Adresse, sagt die Seitenleiste das.
+- Gehst du auf eine andere Seite, steuert CueUp dort nichts mehr. Ein Knopf bringt dich zurück zur Party.
+- Gelesene Nachrichten zählt das Mini-Fenster nicht mehr als neu, und beim Tippen springt der Cursor nicht mehr weg.
+- Party-Links funktionieren auch bei Seiten mit `#` in der Adresse.
+
+**Party und Sync**
+- Kurz vor dem Ende springt das Video nicht mehr zurück, und die Playlist läuft von selbst weiter.
+- Wer per Code dazukommt, sieht das Video sofort und übernimmt die Stelle vom Raum.
+- Fügen zwei Leute gleichzeitig etwas zur Playlist hinzu, bleibt beides drin.
+- Erreichen sich zwei Gäste nicht direkt, laufen Pause und Chat über die anderen.
+- Regeln vom Host lassen sich mit einem veränderten Browser nicht mehr umgehen. Gesperrte bekommen nichts mehr geschickt.
+- Mehrfaches Springen in einer Datei vom PC geht wieder schnell.
+
+**Webseite**
+- Kein Netz oder keine Verbindung möglich: CueUp sagt jetzt, woran es liegt und was hilft.
+- Geht etwas kaputt, bleibt der Rest der Seite benutzbar.
+- Menüs und die @-Liste gehen mit der Tastatur und mit Screenreadern.
+- Party-Links zeigen in WhatsApp und anderen Apps ein Vorschaubild.
+
+**Android-App** (sobald die neue App auf der Startseite liegt)
+- Ein Tipp auf das App-Symbol wirft dich nicht mehr aus der Party.
+- Wird dem Handy der Speicher knapp, lädt die App die Seite neu, statt abzustürzen.
+- Beim Datei wählen lassen sich auch MKV-Filme antippen.
+- Gibt es eine neue App, steht das auf der Startseite in der App.
+
 ## v1.4.0
 
 **Riesige Dateien**

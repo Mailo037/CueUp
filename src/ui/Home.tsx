@@ -9,7 +9,7 @@ import { IconCheckCircle, IconPhone, IconPuzzle } from './Icons'
 import { Logo } from './Logo'
 import { usePresence } from './motion'
 import { navigate } from './router'
-import { inApp } from '../lib/native'
+import { appUpdate, canPickFile, inApp } from '../lib/native'
 import { promptInstall, useInstallable } from './install'
 
 export function Home() {
@@ -66,6 +66,14 @@ export function Home() {
       </header>
 
       <main>
+        {appUpdate && (
+          <aside className="app-update card">
+            <p>{t.appUpdate(appUpdate)}</p>
+            <a className="btn btn-secondary" href="/cueup.apk">
+              {t.appUpdateGet}
+            </a>
+          </aside>
+        )}
         <section className="hero">
           <div className="hero-copy">
             <h1 className="display hero-title">
@@ -116,20 +124,24 @@ export function Home() {
                   </span>
                 )}
               </p>
-              <div className="file-row">
-                <span className="join-or">{t.file.homeOr}</span>
-                <FileButton
-                  className="btn btn-secondary"
-                  label={t.file.pick}
-                  onFile={(f) => {
-                    setPendingFile(f)
-                    navigate(newRoomPath(null))
-                  }}
-                >
-                  {t.file.pick}
-                </FileButton>
-              </div>
-              <p className="note">{t.file.homeNote}</p>
+              {canPickFile && (
+                <>
+                  <div className="file-row">
+                    <span className="join-or">{t.file.homeOr}</span>
+                    <FileButton
+                      className="btn btn-secondary"
+                      label={t.file.pick}
+                      onFile={(f) => {
+                        setPendingFile(f)
+                        navigate(newRoomPath(null))
+                      }}
+                    >
+                      {t.file.pick}
+                    </FileButton>
+                  </div>
+                  <p className="note">{t.file.homeNote}</p>
+                </>
+              )}
             </form>
 
             <form className="join" onSubmit={join} noValidate>
@@ -239,6 +251,7 @@ export function Home() {
 
       <footer className="footer">
         <p>{t.footer}</p>
+        <a href="/THIRD_PARTY_LICENSES.txt">{t.licences}</a>
       </footer>
     </div>
   )

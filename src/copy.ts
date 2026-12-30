@@ -122,6 +122,7 @@ const de = {
   appUpdate: (v: string) =>
     `Es gibt eine neue Version der App (${v}). Lade sie herunter und tippe auf „Installieren“. Dein Name bleibt gespeichert.`,
   appUpdateGet: 'Neue Version laden',
+  licences: 'Lizenzen',
   errors: {
     'embed-blocked':
       'Dieses Video lässt sich nur auf YouTube selbst abspielen. Nehmt ein anderes oder schaut es mit der Browser-Erweiterung auf YouTube.',
@@ -373,6 +374,7 @@ const en: Copy = {
   reload: 'Reload page',
   appUpdate: (v) => `There is a new version of the app (${v}). Download it and tap "Install". Your name stays saved.`,
   appUpdateGet: 'Get the new version',
+  licences: 'Licences',
   errors: {
     'embed-blocked': 'This video only plays on YouTube itself. Pick another one, or watch it on YouTube with the browser extension.',
     'not-found': 'This video no longer exists or is private.',

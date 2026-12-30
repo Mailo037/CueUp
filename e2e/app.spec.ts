@@ -1,3 +1,4 @@
+import type { Browser } from '@playwright/test'
 import { FILM, expect, link, newCode, person, press, test, video } from './people'
 
 const WEB = 'http://localhost:4971'
@@ -164,4 +165,37 @@ test('an error page is never kept for later (32)', async ({ context }) => {
   const after = await cached()
   expect(after.root).toContain('<div id="root">')
   expect(after.html).toEqual(['/'])
+})
+
+test.describe('in the Android app', () => {
+  const start = async (browser: Browser, version: string) => {
+    const ctx = await browser.newContext({ userAgent: `Mozilla/5.0 (Linux; Android 14) Chrome/140.0 Mobile CueUpAndroid/${version}` })
+    await ctx.addInitScript(() => Object.assign(window, { CueUpNative: { share() {}, copy() {} } }))
+    const page = await ctx.newPage()
+    await page.goto('/')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    return page
+  }
+
+  test('an old app hears about the new one, and has no button that does nothing (29)', async ({ browser }) => {
+    const page = await start(browser, '1.1.0')
+    await expect(page.getByText('Es gibt eine neue Version der App')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Neue Version laden' })).toHaveAttribute('href', '/cueup.apk')
+    await expect(page.getByRole('button', { name: 'Datei vom PC' })).toHaveCount(0)
+    await page.context().close()
+  })
+
+  test('an app that is up to date stays quiet (29)', async ({ browser }) => {
+    const page = await start(browser, '99.0.0')
+    await expect(page.getByRole('button', { name: 'Datei vom PC' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Neue Version laden' })).toHaveCount(0)
+    await page.context().close()
+  })
+})
+
+test('the licences of the libraries are on the website (47)', async ({ page, request }) => {
+  await page.goto('/')
+  const href = await page.getByRole('link', { name: 'Lizenzen' }).getAttribute('href')
+  const text = await (await request.get(href!)).text()
+  for (const lib of ['react ', 'hls.js ', 'trystero ', '@fontsource-variable/geist ']) expect(text).toContain(`\n${lib}`)
 })

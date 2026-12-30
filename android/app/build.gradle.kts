@@ -21,8 +21,8 @@ android {
         applicationId = "app.cueup"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.4.0"
+        versionCode = 8
+        versionName = "1.5.0"
         buildConfigField("String", "SITE_URL", "\"$siteUrl\"")
         manifestPlaceholders["siteHost"] = siteUrl.removePrefix("https://")
     }
@@ -41,7 +41,9 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // Without the key the result stays unsigned. A debug signature would look finished,
+            // but phones refuse it as an update of the real app.
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

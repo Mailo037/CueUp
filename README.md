@@ -18,6 +18,21 @@ CueUp gibt es in drei Formen:
 2. Den Party-Link schicken (oder den 6-stelligen Code, z. B. `K7QX4M`).
 3. Alle sehen dasselbe. Play, Pause, Vorspulen und Tempo gelten für alle. Dazu gibt es Chat und Reaktionen.
 
+### Werbung
+
+Läuft bei jemandem Werbung, wartet die ganze Party. Alle sehen „Bei Tom läuft Werbung. Alle warten.“ Danach geht es für alle an derselben Stelle weiter.
+Will jemand nicht warten, drückt er auf „Nicht warten“. Das gilt auf der Webseite bei YouTube und mit der Erweiterung auf jeder Seite mit eigenem Player.
+
+### Playlist
+
+Unter dem Video ist eine gemeinsame **Playlist**. Alle können Links hinzufügen, umsortieren (ziehen oder Pfeile), löschen und direkt abspielen. Ist ein Video zu Ende, kommt das nächste. Am Handy öffnet das Playlist-Symbol neben dem Titel die Liste.
+
+### Layout
+
+Am Computer lässt sich oben rechts umstellen, wo der Chat sitzt: rechts, links, unten neben der Playlist, oder nur das Video. Die Trennlinien kann man verschieben, mit der Maus, dem Finger oder den Pfeiltasten. Ein Doppelklick setzt die Größe zurück. Die Wahl bleibt im Browser gespeichert.
+
+### Verbindung
+
 Es gibt keine Konten. Die Geräte verbinden sich direkt miteinander (WebRTC, verschlüsselt).
 Zum Finden nutzt CueUp öffentliche Nostr-Relays über die Bibliothek [Trystero](https://github.com/dmotz/trystero).
 Deshalb braucht CueUp **keinen eigenen Server** und läuft als einfache statische Seite.
@@ -66,11 +81,11 @@ Wer eine Party startet, ist der **Host**. Der Host kann:
 
 ![Host: Party-Einstellungen, Menü pro Person und was Gäste sehen](docs/designs/host.webp)
 
-Jedes Gerät bekommt eine feste **ID aus 8 Zeichen**. Gesperrt wird diese ID, nicht der Name, und wenn möglich auch die Internet-Adresse (nur als Prüfsumme, niemand sieht sie).
+Jedes Gerät bekommt eine feste **ID aus 8 Zeichen**. Gesperrt wird diese ID, nicht der Name, und wenn möglich auch die Internet-Adresse. Die Adresse merkt sich nur der Browser vom Host, als Prüfsumme. Die anderen in der Party bekommen sie nicht. Ist der Host nicht da, gilt deshalb nur die Sperre der ID.
 
 So funktioniert das ohne eigenen Server: Beim Start bekommt der Host einen geheimen Schlüssel, der nur in seinem Browser liegt. Regeln und Sperren unterschreibt er damit. Alle anderen Geräte prüfen die Unterschrift und halten sich daran, auch wenn der Host gerade nicht da ist. Der Party-Link enthält eine kurze Kennung des Schlüssels (`h=`), damit niemand anders sich als Host ausgeben kann.
 
-Grenzen: Wer seine Browserdaten löscht oder ein anderes Gerät und Netz nimmt, kann nach einer Sperre wiederkommen. Ein absichtlich veränderter Browser kann sich selbst Rechte geben, aber alle anderen ignorieren dann, was er schickt.
+Grenzen: Wer seine Browserdaten löscht oder ein anderes Gerät und Netz nimmt, kann nach einer Sperre wiederkommen. Ein absichtlich veränderter Browser kann sich selbst Rechte geben, aber alle anderen ignorieren dann, was er schickt. Gesperrte bekommen auch nichts mehr geschickt.
 
 Außerdem:
 - **Code verbergen:** Der Party-Code oben ist verschwommen, bis man draufklickt.
@@ -127,6 +142,13 @@ Dort Namen eintragen und **Party auf dieser Seite starten**. Die Seitenleiste ze
 Gäste öffnen den Link, gehen auf dieselbe Seite, klicken auf das CueUp-Symbol und dann auf **Beitreten**.
 Auf YouTube kann die Erweiterung das Video auch direkt in CueUp öffnen. Dann brauchen Gäste keine Erweiterung.
 
+**Das passiert auf der Seite:**
+
+- **Werbung:** Läuft im Player Werbung, hält CueUp das Video bei allen an, egal auf welcher Seite. Die Erweiterung erkennt Werbung an der Anzeige („Anzeige“, „Werbung“, „Überspringen“), an bekannten Playern und an einem kurzen Clip, der an der Stelle vom Film läuft. Ist eine Seite ganz anders gebaut, kann ihr etwas entgehen.
+- **Nächste Folge:** Geht einer weiter zur nächsten Folge, startet sie für die Party bei 0:00. Die anderen bekommen „Mitkommen“ angeboten.
+- **Player in einem Rahmen:** Viele Seiten zeigen das Video in einem eingebetteten Player von einer anderen Adresse. CueUp findet es dort. Fehlt der Zugriff darauf, sagt die Seitenleiste, für welche Adresse sie ihn braucht.
+- **Andere Seite geöffnet:** Gehst du woanders hin, steuert CueUp dort nichts. Seitenleiste und Mini-Fenster bieten an, dich zurückzubringen.
+
 **Die Seitenleiste muss nicht offen bleiben.** Die Party läuft im Hintergrund der Erweiterung weiter.
 Ist die Seitenleiste zu, sitzt unten rechts auf der Seite ein kleiner runder Knopf mit der Zahl neuer Nachrichten.
 Ein Klick macht daraus ein **Mini-Fenster** mit Chat und Reaktionen. Man kann es verschieben, und es bleibt auch im Vollbild sichtbar.
@@ -153,6 +175,8 @@ Die App liegt in `android/`. Sie zeigt die Webseite in einem WebView und kann zu
 - **Party-Links** (`https://cueup-app.vercel.app/r/…`) öffnen direkt die App (`public/.well-known/assetlinks.json`).
 - **Teilen und Kopieren** im Raum nutzen das Android-Menü und die Zwischenablage.
 - Vollbild-Video, Zurück-Taste, und die Seite lädt nicht neu, wenn man das Handy dreht.
+- **Weiterschauen:** Ein Tipp auf das App-Symbol bringt dich zurück in die laufende Party. Braucht das Handy den Speicher und beendet die Seite, lädt die App sie von selbst neu.
+- **Neue Version:** Gibt es eine neuere App, steht das auf der Startseite in der App.
 
 Die Webseite selbst kommt immer frisch von Vercel. Die APK muss man nur neu bauen, wenn sich etwas in `android/` ändert.
 
@@ -162,7 +186,7 @@ cd android
 cp app/build/outputs/apk/release/app-release.apk ../public/cueup.apk
 ```
 
-Dafür braucht man das Android SDK (`ANDROID_HOME` oder `android/local.properties`). Zum Signieren liest der Build `android/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Die Datei und den Schlüssel gut aufheben und nicht ins Repo legen: Updates lassen sich nur mit demselben Schlüssel über die alte App installieren, und `assetlinks.json` enthält seinen Fingerabdruck. Ohne die Datei wird mit dem Debug-Schlüssel signiert.
+Dafür braucht man das Android SDK (`ANDROID_HOME` oder `android/local.properties`). Zum Signieren liest der Build `android/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Die Datei und den Schlüssel gut aufheben und nicht ins Repo legen: Updates lassen sich nur mit demselben Schlüssel über die alte App installieren, und `assetlinks.json` enthält seinen Fingerabdruck. Ohne die Datei bleibt die fertige App ohne Unterschrift (`app-release-unsigned.apk`) und lässt sich nicht installieren. `node scripts/apk.mjs public/cueup.apk` zeigt Version und Schlüssel der App, die gerade auf der Seite liegt.
 
 ## Neue Version veröffentlichen
 
@@ -180,7 +204,9 @@ npm run dev
 ```
 
 - `http://localhost:5173/r/TEST23?net=local` verbindet Tabs im selben Browser ohne Internet. Gut zum Testen.
-- `npm test` prüft Link-Erkennung und die Sync-Logik.
+- `npm test` prüft Link-Erkennung, Werbe-Erkennung und die Sync-Logik.
+- `npm run lint` prüft Schreibweise und typische Fehler. `npm run format` bringt alles in dieselbe Form.
+- `npm run e2e` spielt ganze Partys in echten Browsern durch, auch mit der Erweiterung.
 - `npm run build` baut Webseite und Erweiterung (`extension/dist`).
 
 ## Aufbau
@@ -201,9 +227,14 @@ src/copy.ts               alle Texte (Deutsch und Englisch)
 extension/src/offscreen.ts   hält die Party im Hintergrund, auch ohne offene Seitenleiste
 extension/src/sidepanel.tsx  Seitenleiste
 extension/src/mini.tsx       Mini-Fenster auf der Seite
-extension/src/content.ts     steuert das Video auf der Seite
+extension/src/content.ts     läuft auf der Seite und meldet das Video
+extension/src/film.ts        findet den Film auf der Seite und unterscheidet ihn von Werbung
+extension/src/adsigns.ts     woran man Werbung erkennt
+extension/src/tab.ts         fasst alle Rahmen eines Tabs zusammen
+extension/src/page.ts        ist das noch dieselbe Seite, oder die nächste Folge?
 extension/src/background.ts  öffnet die Seitenleiste, hängt CueUp nach dem Neuladen wieder an
 android/                     Android-App (WebView, Teilen, Party-Links, Datei wählen)
+e2e/                         Tests in echten Browsern
 design.md                    Design-Regeln
 ```
 
@@ -214,4 +245,9 @@ design.md                    Design-Regeln
 - In manchen Netzen (Firma, Uni, einige Mobilfunknetze) klappt die direkte Verbindung nur mit TURN-Server.
 - Eine Party lebt, solange jemand drin ist. Danach startet sie mit demselben Link einfach neu.
 - Erweiterung: Im Vollbild zeigt Chrome keine Seitenleiste. Das Mini-Fenster bleibt dort sichtbar.
+- Werbung mitten in einer Seite, die CueUp nicht kennt, erkennt die Erweiterung nicht immer. Dann hilft Pause drücken, das gilt für alle.
 - Erweiterung: Eine Party gleichzeitig. Wer eine neue startet, verlässt die alte.
+
+## Bibliotheken
+
+CueUp benutzt React, hls.js, Trystero und Schriften von Fontsource. Ihre Lizenzen stehen auf der Seite unter `/THIRD_PARTY_LICENSES.txt` und in der ZIP der Erweiterung. Der Build stellt die Datei selbst zusammen (`scripts/licences.mjs`).

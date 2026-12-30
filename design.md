@@ -83,6 +83,11 @@ Felder und Knöpfe haben feste Höhen, damit alles in einer Reihe gleich hoch is
 | Leute | Nebeneinander: Avatar + Name, bei dir „(du)“. Darunter „Deinen Namen ändern“ als Textlink. |
 | Chat | Nachrichten einer Person kurz hintereinander bilden eine Gruppe mit Avatar, Name und Uhrzeit. Eigene Nachrichten rechts in `--fg`, andere links in `--surface-2`. Play, Pause, Springen, Beitreten stehen als leise Zeile mit Icon in der Mitte. Wer hochscrollt, bekommt „Neue Nachrichten“ statt Springen. |
 | Hinweis | `sp-notice`: Fläche `--surface-2`, Linie, 14 px Text. Fehler in `--hot`. |
+| Werbung | Balken oben im Video: „Bei Tom läuft Werbung. Alle warten.“ und daneben „Nicht warten“. Wer selbst Werbung hat, bekommt keinen Balken, er würde „Überspringen“ verdecken. Der Status heißt so lange „Werbepause“, der Punkt ist grau. |
+| Kein Netz | Karte über dem Chat: Überschrift und ein Satz, was hilft. Am Handy ohne Karte, nur mit Linie. |
+| Abgestürzt | Nur der kaputte Teil zeigt einen Satz und einen Knopf, der Rest bleibt benutzbar. |
+| Playlist | Unter dem Video. Eine Zeile pro Video: Vorschaubild, Titel, darunter Nummer, „von Tom“ und Startzeit. Rechts Icon-Knöpfe zum Umsortieren und Löschen. Beim laufenden Video steht statt der Nummer ein Punkt mit „Läuft gerade“. |
+| Trennlinie | 1 px Linie mit breiterer Greiffläche zwischen Video, Chat und Playlist. Ziehen, Pfeiltasten, Doppelklick setzt zurück. |
 | Reaktionen | Emoji fliegen über dem Video hoch, darunter der Name als weißer Text mit Schatten, ohne Kasten. |
 
 ## Bewegung
@@ -147,18 +152,31 @@ Für alle anderen gilt:
 
 Bis 960 px Breite sieht der Raum aus wie eine Stream-App (Twitch, YouTube Live). Die Seite scrollt nicht, alles passt auf einen Bildschirm:
 
-1. **Kopfzeile:** Logo, Code, Icon-Knöpfe.
+1. **Kopfzeile:** Logo, Code, Icon-Knöpfe. So schmal wie möglich (4 px Abstand oben und unten).
 2. **Video** über die ganze Breite, ohne Rand und ohne runde Ecken.
-3. **Info-Leiste**, eine Zeile: Status und Zeit, darunter der Videoname. Rechts die Gesichter der Leute (antippen zeigt die Liste und „Namen ändern“) und „Anderes Video“ als Icon.
+3. **Info-Leiste**, eine Zeile, 44 px: Status-Punkt, Zeit, dann der Videoname, getrennt durch eine Linie. Der Text zum Status steht nur für Screenreader da, die Gesichter zeigen schon, wer im Raum ist. Rechts die Gesichter der Leute (antippen zeigt die Liste und „Namen ändern“), die Playlist und „Anderes Video“ als Icons.
 4. **Chat** füllt den Rest. Keine Karte drumherum, nur Linien als Trenner. Die Nachrichten sind etwas kleiner als am Computer.
 5. **Eingabe** ganz unten: Smiley-Knopf (öffnet die Emoji-Reaktionen über der Eingabe), Feld, Senden.
 
-Wenn man allein ist, steht über dem Chat eine schmale Zeile „Lad jemanden ein“ mit Knopf. Liegt das Handy quer, stehen Video und Chat nebeneinander.
+- Die **Playlist** klappt zwischen Info-Leiste und Chat auf und scrollt in sich.
+- Wenn man allein ist, steht über dem Chat eine schmale Zeile „Lad jemanden ein“ mit Knopf. Hinweise zum Netz sehen genauso aus: volle Breite, eine Linie, keine Karte.
+- **Quer:** Das Video nimmt links die ganze Höhe ein. Kopfzeile, Chat und Eingabe stehen rechts daneben (mindestens 248 px). Das gilt ab 560 px Breite, damit die Tastatur im Hochformat nicht ins Querformat umschaltet.
+- **Startseite:** Titel, Link-Feld, „Datei vom PC“ und Code-Feld passen ohne Scrollen auf den ersten Blick. Beim Namen eingeben steht das Feld oben, damit die Tastatur es nicht verdeckt.
+
+## Raum am Computer
+
+Über 960 px Breite gibt es oben rechts ein **Layout-Menü** (Icon-Knopf): Chat rechts (Standard), Chat links, Chat unten mit der Playlist daneben, Nur Video. Beim Wechsel läuft das Video ohne Unterbrechung weiter.
+
+- Die **Trennlinien** lassen sich ziehen oder mit den Pfeiltasten verschieben. Ein Doppelklick setzt sie zurück. Layout und Größen bleiben im Browser gespeichert.
+- Bei „Nur Video“ zeigt ein Punkt am Layout-Knopf neue Nachrichten, und unter dem Video bringt ein Knopf den Chat zurück.
+- Menüs gehen mit der Tastatur: Pfeiltasten zum Bewegen, Escape schließt und setzt den Fokus zurück auf den Knopf.
 
 ## Erweiterung
 
 - **Seitenleiste** (wie bei Claude oder ChatGPT): Start, Party, Chat. Kopfzeile mit Icon-Knöpfen: Link kopieren, Mini-Fenster, Verlassen.
 - **Mini-Fenster** auf der Seite: als runder Knopf (60 px) mit Zähler für neue Nachrichten, aufgeklappt als Karte (340 × 480 px). Verschiebbar, bleibt im Vollbild sichtbar. Der Wechsel zwischen Knopf und Karte ist eine weiche Formänderung (0,45 s).
+- **Schmaler Hinweis:** Ist das Mini-Fenster zu und es gibt etwas zu sagen (Werbung bei jemandem, andere Seite, einmal ins Video klicken), wird aus dem Knopf für diese Zeit eine flache Karte mit einem Satz und höchstens zwei Knöpfen. Danach ist es wieder der Knopf.
+- **Hinweise in der Seitenleiste** (`sp-notice`) stehen ganz oben in der Party. Sie sagen, was los ist, und haben den Knopf dazu: „Mitkommen“, „Zugriff erlauben“, „Nicht warten“.
 - Die Party läuft unabhängig von beiden weiter. Seitenleiste und Mini-Fenster zeigen sie nur an.
 
 ## Checkliste für neue Bildschirme

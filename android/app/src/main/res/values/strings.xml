@@ -4,5 +4,6 @@
     <string name="share_label">Mit CueUp schauen</string>
     <string name="share_with">Teilen mit</string>
     <string name="offline">Keine Verbindung. Prüf dein Internet und versuch es nochmal.</string>
+    <string name="crashed">Dein Handy hat zu wenig freien Speicher. Schließ andere Apps und versuch es nochmal.</string>
     <string name="retry">Nochmal versuchen</string>
 </resources>
