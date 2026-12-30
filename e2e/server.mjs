@@ -18,9 +18,6 @@ const TYPES = {
   '.webmanifest': 'application/manifest+json',
 }
 
-/** Set by a test: answer pages with an error, like a server in trouble. */
-let broken = false
-
 function sendFile(req, res, file) {
   const { size } = statSync(file)
   const type = TYPES[extname(file)] ?? 'application/octet-stream'
@@ -39,21 +36,24 @@ function sendFile(req, res, file) {
 function handle(req, res) {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname)
   if (path === '/_test/broken' || path === '/_test/fixed') {
-    broken = path.endsWith('broken')
+    // A cookie, so only the browser that asked for it is in trouble.
+    res.setHeader('set-cookie', `broken=1; path=/${path.endsWith('fixed') ? '; max-age=0' : ''}`)
     return res.end('ok')
   }
   const isFile = (f) => existsSync(f) && statSync(f).isFile()
   if (path.startsWith('/_test/')) {
     const name = path.slice(7)
     const file = [join(root, 'e2e/media', name), join(root, 'e2e/pages', name)].find(isFile)
-    if (file) return sendFile(req, res, file)
+    // `?slow=6000` answers late, like a video that takes its time.
+    const wait = Number(/[?&]slow=(\d+)/.exec(req.url)?.[1] ?? 0)
+    if (file) return void setTimeout(() => sendFile(req, res, file), wait)
     res.writeHead(404)
     return res.end()
   }
   const file = join(web, path)
   if (path !== '/' && isFile(file)) return sendFile(req, res, file)
   if (path === '/' || rules.some(([re]) => re.test(path))) {
-    if (broken) {
+    if (/\bbroken=1/.test(req.headers.cookie ?? '')) {
       res.writeHead(500, { 'content-type': 'text/html' })
       return res.end('<h1>500</h1>')
     }

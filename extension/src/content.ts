@@ -154,7 +154,11 @@ function boot() {
       return // the extension was updated, this copy is from before
     }
     port = p
-    const f = new Film(onFilm, () => report(), (a, b) => compare(a, b) === 'same')
+    const f = new Film(
+      onFilm,
+      () => report(),
+      (a, b) => compare(a, b) === 'same',
+    )
     film = f
     p.onMessage.addListener((m: ToContent) => {
       if (m.t === 'cmd') void run(m)

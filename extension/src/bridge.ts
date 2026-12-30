@@ -68,8 +68,7 @@ export type VideoState = {
   frames: string[]
 }
 
-export type ToPanel =
-  VideoState | { t: 'evt'; type: FilmEvent; time: number; rate: number } | { t: 'res'; id: number; ok: boolean }
+export type ToPanel = VideoState | { t: 'evt'; type: FilmEvent; time: number; rate: number } | { t: 'res'; id: number; ok: boolean }
 
 export type ToContent =
   | { t: 'cmd'; id: number; c: 'play' | 'pause' | 'seek' | 'rate'; v?: number }

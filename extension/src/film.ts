@@ -217,11 +217,14 @@ export class Film {
     const at = v.currentTime
     const byHand = this.touched()
     this.dropPause()
-    this.pauseWait = setTimeout(() => {
-      this.pauseWait = null
-      if (this.video === v && v.paused && v.isConnected && !this.quiet()) this.emit(byHand ? 'pause' : 'page-pause', at)
-      this.changed()
-    }, byHand ? PAUSE_WAIT_MS : UNTOUCHED_WAIT_MS)
+    this.pauseWait = setTimeout(
+      () => {
+        this.pauseWait = null
+        if (this.video === v && v.paused && v.isConnected && !this.quiet()) this.emit(byHand ? 'pause' : 'page-pause', at)
+        this.changed()
+      },
+      byHand ? PAUSE_WAIT_MS : UNTOUCHED_WAIT_MS,
+    )
   }
   private dropPause() {
     if (this.pauseWait) clearTimeout(this.pauseWait)

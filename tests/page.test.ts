@@ -40,7 +40,11 @@ describe('The same page or another one', () => {
   })
 
   it('leaves our own part out of the link, and keeps a YouTube party one', () => {
-    expect(pageMedia('https://site.com/#/film/3&cueup=K7QX4M')).toEqual({ kind: 'page', url: 'https://site.com/#/film/3', host: 'site.com' })
+    expect(pageMedia('https://site.com/#/film/3&cueup=K7QX4M')).toEqual({
+      kind: 'page',
+      url: 'https://site.com/#/film/3',
+      host: 'site.com',
+    })
     const yt = { kind: 'youtube' as const, id: 'dQw4w9WgXcQ', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }
     expect(pageMedia('https://www.youtube.com/watch?v=aaaaaaaaaaa&t=3', yt)).toMatchObject({ kind: 'youtube', id: 'aaaaaaaaaaa' })
   })

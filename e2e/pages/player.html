@@ -4,18 +4,38 @@
   <meta charset="utf-8" />
   <title>Serienseite</title>
   <style>
-    body { margin: 0; font: 16px sans-serif; }
-    .player { position: relative; width: 900px; height: 506px; background: #000; }
-    .player > * { position: absolute; }
-    .player > video { inset: 0; width: 100%; height: 100%; }
-    .label { left: 12px; bottom: 12px; padding: 4px 8px; color: #fff; background: #000a; }
+    body {
+      margin: 0;
+      font: 16px sans-serif;
+    }
+    .player {
+      position: relative;
+      width: 900px;
+      height: 506px;
+      background: #000;
+    }
+    .player > * {
+      position: absolute;
+    }
+    .player > video {
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .label {
+      left: 12px;
+      bottom: 12px;
+      padding: 4px 8px;
+      color: #fff;
+      background: #000a;
+    }
   </style>
   <div class="player" id="player"></div>
   <p>Unter dem Player: Werbung hilft uns. Folge 1 von 8.</p>
   <script>
     const q = new URLSearchParams(location.search)
     const player = document.getElementById('player')
-    const EPISODES = ['film.webm', 'episode2.webm']
+    const EPISODES = ['film.webm' + (q.has('slow') ? '?slow=' + q.get('slow') : ''), 'episode2.webm']
     let ep = Number(q.get('ep') || 1)
     // Some players hide in a closed shadow root.
     const box = q.has('shadow') ? player.appendChild(document.createElement('x-player')).attachShadow({ mode: 'closed' }) : player

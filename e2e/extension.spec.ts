@@ -1,5 +1,5 @@
 // The extension on websites with their own player: two people, each in their own browser.
-import { expect, paused, playing, test, together } from './viewer'
+import { expect, meet, paused, playing, test, together } from './viewer'
 
 test('play, pause and jump for both, on any page', async ({ lena, tom }) => {
   await lena.go('player.html')
@@ -23,11 +23,7 @@ test('play, pause and jump for both, on any page', async ({ lena, tom }) => {
 
 for (const kind of ['adSwap', 'adOver', 'adWords', 'adClass'] as const)
   test(`everyone waits for an ad: ${kind} (6)`, async ({ lena, tom }) => {
-    await lena.go('player.html')
-    const code = await lena.start()
-    await tom.go('player.html')
-    await tom.join(code)
-    await expect(tom.panel.locator('.people-list')).toContainText('Lena')
+    await meet(lena, tom)
     await lena.jump(30)
     await lena.press('play')
     await playing(tom)
@@ -49,11 +45,7 @@ for (const kind of ['adSwap', 'adOver', 'adWords', 'adClass'] as const)
   })
 
 test('a banner under the running film stops nobody (6)', async ({ lena, tom }) => {
-  await lena.go('player.html')
-  const code = await lena.start()
-  await tom.go('player.html')
-  await tom.join(code)
-  await expect(tom.panel.locator('.people-list')).toContainText('Lena')
+  await meet(lena, tom)
   await lena.press('play')
   await playing(tom)
   await lena.call('banner')
@@ -79,11 +71,7 @@ test('an ad before the film: the others start with the film (6)', async ({ lena,
 })
 
 test('"Nicht warten" goes on without the one with the ad (6)', async ({ lena, tom }) => {
-  await lena.go('player.html')
-  const code = await lena.start()
-  await tom.go('player.html')
-  await tom.join(code)
-  await expect(tom.panel.locator('.people-list')).toContainText('Lena')
+  await meet(lena, tom)
   await lena.press('play')
   await playing(tom)
   await tom.page.waitForTimeout(1500)
@@ -97,11 +85,7 @@ test('"Nicht warten" goes on without the one with the ad (6)', async ({ lena, to
 
 for (const how of ['source', 'element', 'load'])
   test(`the next episode starts for everyone at the beginning: ${how} (7)`, async ({ lena, tom }) => {
-    await lena.go('player.html')
-    const code = await lena.start()
-    await tom.go('player.html')
-    await tom.join(code)
-    await expect(tom.panel.locator('.people-list')).toContainText('Lena')
+    await meet(lena, tom)
     await lena.jump(40)
     await lena.press('play')
     await playing(tom)
@@ -121,11 +105,7 @@ for (const how of ['source', 'element', 'load'])
   })
 
 test('only the host changes the episode when the rules say so (7)', async ({ lena, tom }) => {
-  await lena.go('player.html')
-  const code = await lena.start()
-  await tom.go('player.html')
-  await tom.join(code)
-  await expect(tom.panel.locator('.people-list')).toContainText('Lena')
+  await meet(lena, tom)
   await lena.panel.getByRole('button', { name: 'Party-Einstellungen' }).click()
   await lena.panel.getByLabel('Video wechseln').uncheck()
   await lena.panel.keyboard.press('Escape')

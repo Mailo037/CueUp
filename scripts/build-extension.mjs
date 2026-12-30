@@ -52,8 +52,8 @@ const manifest = {
   optional_host_permissions: ['https://*/*', 'http://*/*'],
   web_accessible_resources: [{ resources: ['mini.html', 'assets/*'], matches: ['<all_urls>'] }],
 }
-// Nobody can click "Allow" in a test.
-if (test) manifest.host_permissions = manifest.optional_host_permissions
+// Nobody can click "Allow" in a test. 127.0.0.1 stays a website we may not touch.
+if (test) manifest.host_permissions = ['http://localhost/*']
 writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2))
 
 if (test) process.exit(0)

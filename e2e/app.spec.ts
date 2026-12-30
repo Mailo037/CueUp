@@ -139,7 +139,7 @@ test('a file that does not arrive is not called a wrong format (11)', async ({ c
   await expect(tom.locator('.screen-error button')).toHaveCount(0)
 })
 
-test('an error page is never kept for later (32)', async ({ context, request }) => {
+test('an error page is never kept for later (32)', async ({ context }) => {
   const lena = await person(context, 'Lena')
   await lena.goto('/')
   await lena.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise((r) => setTimeout(r, 500))))
@@ -153,12 +153,9 @@ test('an error page is never kept for later (32)', async ({ context, request }) 
       return { root: await (await c.match('/'))!.text(), html, n: urls.length }
     })
   expect((await cached()).root).toContain('<div id="root">')
-  await request.get(WEB + '/_test/broken')
-  try {
-    await lena.goto('/r/' + newCode())
-  } finally {
-    await request.get(WEB + '/_test/fixed')
-  }
+  await lena.request.get(WEB + '/_test/broken')
+  expect((await lena.goto('/r/' + newCode()))?.status()).toBe(500)
+  await lena.request.get(WEB + '/_test/fixed')
   // A script from an older release: gone, and never answered with the start page.
   const old = await lena.request.get('/assets/index-OLD.js')
   expect(old.status()).toBe(404)

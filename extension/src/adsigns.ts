@@ -7,7 +7,8 @@ import { findAll, overlap, parentOf, shadowOf, visible } from './dom'
 
 // ---------------------------------------------------------------- words
 
-const AD = 'ads?|adverts?|advertisements?|advertising|commercials?|werbung|werbespots?|werbepause|werbeblock|anzeigen?|reklame|reklamy?|reklama|publicités?|pub|annonces?|publicidad|anuncios?|anúncios?|pubblicità|annunci[o]?|advertenties?|mainos|mainokset|annonser?'
+const AD =
+  'ads?|adverts?|advertisements?|advertising|commercials?|werbung|werbespots?|werbepause|werbeblock|anzeigen?|reklame|reklamy?|reklama|publicités?|pub|annonces?|publicidad|anuncios?|anúncios?|pubblicità|annunci[o]?|advertenties?|mainos|mainokset|annonser?'
 const start = '(?<![\\p{L}\\p{N}])'
 const end = '(?![\\p{L}\\p{N}])'
 const word = (w: string) => `${start}(?:${w})${end}`
@@ -25,7 +26,9 @@ const STRONG = [
   re(`${word(AD)}\\D{0,28}(?:\\d{1,2}:\\d{2}|\\d{1,3}\\s?(?:${SECONDS}))(?![\\p{L}\\p{N}:])`),
   re(`(?:\\d{1,2}:\\d{2}|\\d{1,3}\\s?(?:${SECONDS}))\\W{1,4}(?:bis |of |der |la )?${word(AD)}`),
   // "Der Film geht nach der Werbung weiter", "Your video will resume after the ads"
-  re(`${word('after|nach|après|después de|dopo|na')}\\s(?:the |this |der |dieser |einer |la |las |los |el |le |les |de )?(?:short |kurzen )?${word(AD)}`),
+  re(
+    `${word('after|nach|après|después de|dopo|na')}\\s(?:the |this |der |dieser |einer |la |las |los |el |le |les |de )?(?:short |kurzen )?${word(AD)}`,
+  ),
 ]
 /** Nothing but the label. "Anzeige" is missing on purpose: in player settings it means "display". */
 const LABEL = re(`^\\W*(?:${AD.replace('anzeigen?|', '').replace('pub|', '')})\\W*$`)
@@ -40,9 +43,45 @@ export function readText(text: string): 'strong' | 'label' | 'weak' | null {
   return LABEL_WEAK.test(s) ? 'weak' : null
 }
 
-const AD_WORDS = new Set(['ad', 'ads', 'advert', 'advertisement', 'advertising', 'adbreak', 'commercial', 'commercials', 'werbung', 'preroll', 'midroll', 'linearad'])
-const ON_WORDS = new Set(['playing', 'showing', 'active', 'activated', 'break', 'running', 'visible', 'started', 'interrupting', 'mode', 'playback', 'on', 'is', 'in', 'flag', 'state', 'has', 'plays'])
-const OFF_WORDS = new Set('no not non without end ended ending complete completed finished inactive disabled hidden blocked blocker block free off allowed enabled support supported idle paused init ready container wrapper slot banner unit placeholder size loaded resuming marker markers cue cues'.split(' '))
+const AD_WORDS = new Set([
+  'ad',
+  'ads',
+  'advert',
+  'advertisement',
+  'advertising',
+  'adbreak',
+  'commercial',
+  'commercials',
+  'werbung',
+  'preroll',
+  'midroll',
+  'linearad',
+])
+const ON_WORDS = new Set([
+  'playing',
+  'showing',
+  'active',
+  'activated',
+  'break',
+  'running',
+  'visible',
+  'started',
+  'interrupting',
+  'mode',
+  'playback',
+  'on',
+  'is',
+  'in',
+  'flag',
+  'state',
+  'has',
+  'plays',
+])
+const OFF_WORDS = new Set(
+  'no not non without end ended ending complete completed finished inactive disabled hidden blocked blocker block free off allowed enabled support supported idle paused init ready container wrapper slot banner unit placeholder size loaded resuming marker markers cue cues'.split(
+    ' ',
+  ),
+)
 
 /** "vjs-ad-playing", "isAdShowing", "Player_adBreak__x3f" -> its words */
 const words = (token: string) =>
@@ -166,7 +205,8 @@ export function lookAround(video: HTMLVideoElement): Signs {
         check(n.data, n.parentElement)
         // "Werbung" and "0:23" are often two elements side by side.
         const around = n.parentElement.parentElement
-        if (!out.sure && out.label && around && around !== box && (around.textContent ?? '').length < 90) check(around.textContent ?? '', around)
+        if (!out.sure && out.label && around && around !== box && (around.textContent ?? '').length < 90)
+          check(around.textContent ?? '', around)
       } else if (n instanceof Element) {
         const said = n.getAttribute('aria-label')
         if (said) check(said, n)

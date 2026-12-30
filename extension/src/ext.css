@@ -192,8 +192,11 @@ body {
   user-select: all;
 }
 .sp-party .chat {
-  flex: 1;
-  min-height: 220px;
+  flex: 1 0 280px;
+}
+/* The messages give way first, not the field below them. */
+.sp-party .feed-wrap {
+  min-height: 0;
 }
 .sp-party .reaction-bar {
   justify-content: space-between;
