@@ -7,7 +7,9 @@ import { resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, '..')
 // Klar colors: ink tile, white play, green cue dot
-const tile = '#0D1117', play = '#FFFFFF', cue = '#34D399'
+const tile = '#0D1117',
+  play = '#FFFFFF',
+  cue = '#34D399'
 
 // Play triangle with a cue dot, the same mark as in the app header.
 const mark = (pad, bg, rx) => `
@@ -34,7 +36,9 @@ const browser = await chromium.launch()
 const page = await browser.newPage()
 async function png(svg, size, out) {
   await page.setViewportSize({ width: size, height: size })
-  await page.setContent(`<style>html,body{margin:0;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style>${svg}`)
+  await page.setContent(
+    `<style>html,body{margin:0;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style>${svg}`,
+  )
   await page.screenshot({ path: out, omitBackground: true })
 }
 await png(mark(0, tile, 112), 192, `${root}/public/icons/icon-192.png`)

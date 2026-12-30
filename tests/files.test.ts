@@ -149,7 +149,7 @@ describe('files from a computer', () => {
     await flush()
     // A 20 GB "file" that makes its bytes up on the spot: byte i is (i * 31 + floor(i / 2^32)) mod 256.
     const SIZE = 20 * 1024 ** 3 + 777
-    const byte = (i: number) => (((i % 256) * 31 + Math.floor(i / 2 ** 32)) & 255)
+    const byte = (i: number) => ((i % 256) * 31 + Math.floor(i / 2 ** 32)) & 255
     let biggestRead = 0
     const fake = {
       name: 'Film 4K Remux.mkv',

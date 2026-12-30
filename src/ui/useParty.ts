@@ -35,6 +35,7 @@ export function useParty(code: string, me: Me | null, initial: Parsed | null, ho
         room: code,
         host: identity,
         trust: hostTrust(code, host.link),
+        started: host.create,
       })
       setParty(p)
     })().catch(() => alive && setFailed(true))

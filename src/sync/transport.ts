@@ -1,8 +1,11 @@
 // A transport moves JSON messages between the people in one room.
 // The party logic on top does not care how the bytes travel.
 
+/** How a message from someone without a direct connection got here (see relay.ts). */
+export type RelayInfo = { via: string; sig?: string; signed: string }
+
 export type TransportEvents = {
-  message: (data: unknown, from: string) => void
+  message: (data: unknown, from: string, relay?: RelayInfo) => void
   join: (peerId: string) => void
   leave: (peerId: string) => void
 }
@@ -18,12 +21,20 @@ export interface Transport {
   address?(peerId: string): Promise<string | null>
   /** Close the connection to one peer. */
   drop?(peerId: string): void
-  /** Ask one peer for bytes (a piece of a shared file). Rejects on error or timeout. */
-  fetchBytes?(peerId: string, req: BytesRequest, timeoutMs?: number): Promise<ArrayBuffer>
+  /** Does this device find other people at all? */
+  health?(): Health
+  /** Ask one peer for bytes (a piece of a shared file). Rejects on error, timeout or abort. */
+  fetchBytes?(peerId: string, req: BytesRequest, timeoutMs?: number, signal?: AbortSignal): Promise<ArrayBuffer>
   /** Answer byte requests from others. Throw to say no. */
   serveBytes?(handler: (req: unknown, from: string) => Promise<ArrayBuffer>): void
   leave(): void
 }
+
+/**
+ * offline: no way to find anyone, the internet or the meeting points are out of reach.
+ * blocked: someone is there, but this network allows no direct connection to them.
+ */
+export type Health = 'ok' | 'offline' | 'blocked'
 
 /** Which piece of which file. */
 export type BytesRequest = { id: string; b: number }

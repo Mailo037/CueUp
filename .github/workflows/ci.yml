@@ -1,6 +1,6 @@
-# Checks every push and pull request: types, tests, the website and extension build,
-# and that the Android app still compiles. The extension ZIP and a test APK are kept
-# as downloads on the run page for a week.
+# Checks every push and pull request: types, tests, code rules, the website and extension build,
+# the whole thing in a real browser, and that the Android app still compiles.
+# The extension ZIP and a test APK are kept as downloads on the run page for a week.
 name: Checks
 
 on:
@@ -19,7 +19,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm test
+      - name: The Android app on the website has the right key
+        run: node scripts/apk.mjs public/cueup.apk
       - run: npm run build
         env:
           CUEUP_WEB_URL: https://cueup-app.vercel.app
@@ -27,6 +30,29 @@ jobs:
         with:
           name: cueup-extension
           path: dist/cueup-extension.zip
+          retention-days: 7
+
+  browser:
+    name: In the browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - name: Keep what the failed tests saw
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-tests
+          path: |
+            playwright-report
+            test-results
           retention-days: 7
 
   android:
@@ -41,7 +67,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build (debug)
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleDebug lintDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: cueup-android-debug

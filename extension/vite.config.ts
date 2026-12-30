@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { resolve } from 'node:path'
+import { licences } from '../scripts/licences.mjs'
 
 // Builds the extension pages: side panel, mini window and the hidden party host.
 // The content script and the background worker are built
@@ -8,7 +9,7 @@ import { resolve } from 'node:path'
 export default defineConfig({
   root: import.meta.dirname,
   base: './',
-  plugins: [react()],
+  plugins: [react(), licences()],
   envDir: resolve(import.meta.dirname, '..'),
   define: {
     'import.meta.env.VITE_CUEUP_WEB': JSON.stringify(process.env.CUEUP_WEB_URL ?? ''),

@@ -4,6 +4,7 @@ import { PERMS, type Member, type PartyLike, type Policy } from '../sync/party'
 import { IconBan, IconCrown, IconMore, IconUserX } from './Icons'
 import { inkOn } from './ink'
 import { useExitList, usePresence } from './motion'
+import { usePopup } from './popup'
 
 /**
  * Everyone in the room, side by side. Your own name can be changed below the list.
@@ -98,24 +99,6 @@ export function People({
   )
 }
 
-/** Close a popup on outside click or Escape. */
-export function useDismiss(open: boolean, close: () => void) {
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const onEvent = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) close()
-    }
-    document.addEventListener('pointerdown', onEvent)
-    document.addEventListener('keydown', onEvent)
-    return () => {
-      document.removeEventListener('pointerdown', onEvent)
-      document.removeEventListener('keydown', onEvent)
-    }
-  }, [open, close])
-  return ref
-}
-
 const MENU_W = 272
 
 function MemberMenu({ party, member, policy }: { party: PartyLike; member: Member; policy: Policy | null }) {
@@ -124,7 +107,7 @@ function MemberMenu({ party, member, policy }: { party: PartyLike; member: Membe
   if (pos) lastPos.current = pos
   const open = pos !== null
   const menu = usePresence(open, 200)
-  const ref = useDismiss(open, () => setPos(null))
+  const ref = usePopup(open, () => setPos(null))
   const label = t.memberMenu(member.name)
   useEffect(() => {
     if (!open) return
@@ -139,7 +122,7 @@ function MemberMenu({ party, member, policy }: { party: PartyLike; member: Membe
         type="button"
         className="btn btn-ghost btn-icon btn-sm member-menu-btn"
         aria-label={label}
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         aria-expanded={open}
         onClick={(e) => {
           if (open) return setPos(null)
@@ -155,7 +138,7 @@ function MemberMenu({ party, member, policy }: { party: PartyLike; member: Membe
       {menu.mounted && (
         <div
           className="pop member-menu"
-          role="menu"
+          role="dialog"
           aria-label={label}
           data-leaving={menu.leaving ? '' : undefined}
           style={{ top: coords.top, left: coords.left, width: MENU_W }}

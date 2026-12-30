@@ -10,12 +10,14 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -34,7 +36,7 @@ import android.widget.TextView;
  * - Party links (https://site/r/CODE) open in the app.
  * - The site's share and copy buttons use Android's share sheet and clipboard (window.CueUpNative).
  * - Fullscreen video, back button, no reload when the phone turns.
- * - Picking a video from the phone to stream to the others (file chooser).
+ * - Picking a video or a song from the phone to stream to the others (file chooser).
  */
 public class MainActivity extends Activity {
 
@@ -43,11 +45,16 @@ public class MainActivity extends Activity {
 
     private FrameLayout root;
     private WebView web;
-    private View offline;
+    private View notice;
+    private TextView noticeText;
     private View fullscreenView;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private ValueCallback<Uri[]> pickCallback;
     private static final int PICK_FILE = 7;
+    /** What to load again after the page's process died. */
+    private String lastUrl = SITE + "/";
+    private long diedAt = -CRASH_LOOP_MS;
+    private static final long CRASH_LOOP_MS = 30_000;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -55,14 +62,24 @@ public class MainActivity extends Activity {
 
         root = new FrameLayout(this);
         root.setBackgroundColor(getColor(R.color.bg));
-        web = new WebView(this);
+        web = createWeb();
         root.addView(web, match());
-        offline = buildOfflineView();
-        offline.setVisibility(View.GONE);
-        root.addView(offline, match());
+        notice = buildNotice();
+        notice.setVisibility(View.GONE);
+        root.addView(notice, match());
         setContentView(root);
         setupEdgeToEdge();
 
+        if (state != null && web.restoreState(state) != null) return;
+        Intent intent = getIntent();
+        // Opened again from the list of recent apps: what you shared back then started its party already.
+        boolean old = (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+        String url = old && Intent.ACTION_SEND.equals(intent.getAction()) ? null : pageFor(intent);
+        load(url != null ? url : SITE + "/");
+    }
+
+    private WebView createWeb() {
+        WebView web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -72,33 +89,55 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new Chrome());
         web.setDownloadListener((url, ua, disposition, mime, length) -> openOutside(Uri.parse(url)));
-
-        if (state != null && web.restoreState(state) != null) return;
-        open(getIntent());
+        return web;
     }
 
+    /**
+     * The app is already open. Tapping its icon brings it back the way it was, party included.
+     * Only something shared to CueUp or a party link leads to another page.
+     */
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        String url = pageFor(intent);
+        if (url == null) return;
         setIntent(intent);
-        open(intent);
+        load(url);
     }
 
-    /** Pick the page to show for how the app was opened. */
-    private void open(Intent intent) {
-        String url = SITE + "/";
-        if (intent != null && Intent.ACTION_SEND.equals(intent.getAction())) {
+    /** The page an intent asks for, or null when it doesn't ask for one. */
+    private static String pageFor(Intent intent) {
+        if (intent == null) return null;
+        if (Intent.ACTION_SEND.equals(intent.getAction())) {
             String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+            if (text == null || text.trim().isEmpty()) return null;
             String title = intent.getStringExtra(Intent.EXTRA_SUBJECT);
-            if (text != null) {
-                url = SITE + "/share?text=" + Uri.encode(text) + (title != null ? "&title=" + Uri.encode(title) : "");
-            }
-        } else if (intent != null && Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
-            Uri data = intent.getData();
-            if (SITE_HOST.equals(data.getHost())) url = data.toString();
+            return SITE + "/share?text=" + Uri.encode(text) + (title != null ? "&title=" + Uri.encode(title) : "");
         }
-        offline.setVisibility(View.GONE);
+        Uri link = intent.getData();
+        if (Intent.ACTION_VIEW.equals(intent.getAction()) && link != null && isPartyLink(link)) return link.toString();
+        return null;
+    }
+
+    /** Any app can send us a link. Only real addresses of our own site get in. */
+    private static boolean isOurs(Uri uri) {
+        return "https".equals(uri.getScheme()) && SITE_HOST.equals(uri.getEncodedAuthority());
+    }
+
+    private static boolean isPartyLink(Uri uri) {
+        String path = uri.getPath();
+        return isOurs(uri) && path != null && path.startsWith("/r/");
+    }
+
+    private void load(String url) {
+        lastUrl = url;
+        notice.setVisibility(View.GONE);
         web.loadUrl(url);
+    }
+
+    private void showNotice(int text) {
+        noticeText.setText(text);
+        notice.setVisibility(View.VISIBLE);
     }
 
     @Override
@@ -134,19 +173,47 @@ public class MainActivity extends Activity {
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             if (!request.isForMainFrame()) return false;
             Uri uri = request.getUrl();
-            if (SITE_HOST.equals(uri.getHost())) return false;
+            if (isOurs(uri)) return false;
             openOutside(uri);
             return true;
         }
 
+        /** Also called for the site's own steps from page to page, which don't load anything. */
+        @Override
+        public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+            if (view == web && isOurs(Uri.parse(url))) lastUrl = url;
+        }
+
         @Override
         public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-            if (request.isForMainFrame()) offline.setVisibility(View.VISIBLE);
+            if (request.isForMainFrame()) showNotice(R.string.offline);
+        }
+
+        /**
+         * The phone ran out of memory and stopped the page. Without this the whole app would close.
+         * Go back into the party, unless it happens again right away.
+         */
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            exitFullscreen();
+            root.removeView(view);
+            view.destroy();
+            if (view != web) return true;
+            web = createWeb();
+            root.addView(web, 0, match());
+            long now = SystemClock.elapsedRealtime();
+            boolean again = now - diedAt < CRASH_LOOP_MS;
+            diedAt = now;
+            if (again) showNotice(R.string.crashed);
+            else load(lastUrl);
+            return true;
         }
     }
 
     /** Other sites, YouTube links, downloads: open them in the right app or the browser. */
     private void openOutside(Uri uri) {
+        String scheme = uri.getScheme();
+        if (!"https".equals(scheme) && !"http".equals(scheme) && !"mailto".equals(scheme)) return;
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, uri));
         } catch (ActivityNotFoundException ignored) {
@@ -176,13 +243,21 @@ public class MainActivity extends Activity {
             exitFullscreen();
         }
 
-        /** "File from your computer" on the site: let Android's picker choose a video. */
+        /**
+         * "File from your computer" on the site: let Android's picker choose a video or a song.
+         * The page's own list has several types, and the ready-made intent may only take the first.
+         * Some phones don't know .mkv and .flac and call them just "a file".
+         */
         @Override
         public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
             if (pickCallback != null) pickCallback.onReceiveValue(null);
             pickCallback = callback;
             try {
-                startActivityForResult(params.createIntent(), PICK_FILE);
+                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("*/*")
+                        .putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"video/*", "audio/*", "application/x-matroska", "application/ogg", "application/octet-stream"});
+                startActivityForResult(pick, PICK_FILE);
                 return true;
             } catch (ActivityNotFoundException e) {
                 pickCallback = null;
@@ -251,9 +326,9 @@ public class MainActivity extends Activity {
         c.setSystemBarsAppearance(night ? 0 : light, light);
     }
 
-    // ------------------------------------------------------------------ no connection
+    // ------------------------------------------------------------------ no connection, or the page died
 
-    private View buildOfflineView() {
+    private View buildNotice() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
@@ -261,8 +336,7 @@ public class MainActivity extends Activity {
         box.setPadding(pad, pad, pad, pad);
         box.setBackgroundColor(getColor(R.color.bg));
 
-        TextView msg = new TextView(this);
-        msg.setText(R.string.offline);
+        TextView msg = noticeText = new TextView(this);
         msg.setTextColor(getColor(R.color.fg));
         msg.setTextSize(16);
         msg.setGravity(Gravity.CENTER);
@@ -274,8 +348,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(16);
         retry.setOnClickListener(v -> {
-            offline.setVisibility(View.GONE);
-            web.reload();
+            load(lastUrl);
         });
         box.addView(retry, lp);
         return box;

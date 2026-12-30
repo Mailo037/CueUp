@@ -3,7 +3,7 @@ import { t } from '../copy'
 import { IconLayoutBottom, IconLayoutFocus, IconLayoutLeft, IconLayoutRight, IconReset } from './Icons'
 import { isCustomSized, LAYOUTS, resetLayoutSizes, setLayout, useLayout, type Layout } from './layout'
 import { usePresence } from './motion'
-import { useDismiss } from './People'
+import { usePopup } from './popup'
 
 const ICON: Record<Layout, ReactNode> = {
   right: <IconLayoutRight />,
@@ -16,7 +16,7 @@ export function LayoutPicker({ unread = 0 }: { unread?: number }) {
   const st = useLayout()
   const [open, setOpen] = useState(false)
   const menu = usePresence(open, 200)
-  const ref = useDismiss(open, () => setOpen(false))
+  const ref = usePopup(open, () => setOpen(false))
   const custom = isCustomSized(st)
 
   return (

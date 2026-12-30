@@ -1,5 +1,7 @@
 // Same-browser transport over BroadcastChannel. No network, no setup.
 // Used for local testing (`?net=local`) and the automated tests.
+// The browser tests also need the website and the extension in one party. Those can't share a
+// BroadcastChannel, so with VITE_LOCAL_BUS set the messages go through the test server instead.
 import { randomId } from '../lib/code'
 import { Listeners, type Transport } from './transport'
 
@@ -16,9 +18,38 @@ type Frame = {
 const BEAT_MS = 1500
 const TIMEOUT_MS = 5000
 
+type Bus = { post: (f: Frame) => void; close: () => void }
+
+function bus(room: string, on: (f: Frame) => void): Bus {
+  const server = import.meta.env.VITE_LOCAL_BUS as string | undefined
+  if (!server) {
+    const bc = new BroadcastChannel('cueup:' + room)
+    bc.onmessage = (e: MessageEvent<Frame>) => on(e.data)
+    return { post: (f) => bc.postMessage(f), close: () => bc.close() }
+  }
+  const url = `${server}/${room}`
+  const events = new EventSource(url)
+  // Pieces of files are the only data that isn't JSON anyway.
+  events.onmessage = (e: MessageEvent<string>) => {
+    const f = JSON.parse(e.data) as Frame & { b64?: string }
+    if (f.b64 !== undefined) f.data = Uint8Array.from(atob(f.b64), (c) => c.charCodeAt(0)).buffer
+    on(f)
+  }
+  let queue: Promise<unknown> = new Promise((ok) => (events.onopen = ok))
+  return {
+    post(f) {
+      const { data } = f
+      const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : null
+      const b64 = bytes && btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''))
+      const body = JSON.stringify(b64 === null ? f : { ...f, data: undefined, b64 })
+      queue = queue.then(() => fetch(url, { method: 'POST', body, keepalive: f.kind === 'bye' })).catch(() => {})
+    },
+    close: () => void queue.then(() => events.close()),
+  }
+}
+
 export function localTransport(room: string): Transport {
   const selfId = randomId(12)
-  const bc = new BroadcastChannel('cueup:' + room)
   const seen = new Map<string, number>()
   const events = new Listeners()
   let open = true
@@ -26,11 +57,10 @@ export function localTransport(room: string): Transport {
   const waiting = new Map<string, { ok: (b: ArrayBuffer) => void; fail: (e: Error) => void }>()
 
   const post = (f: Omit<Frame, 'from'>) => {
-    if (open) bc.postMessage({ ...f, from: selfId })
+    if (open) line.post({ ...f, from: selfId })
   }
 
-  bc.onmessage = (e: MessageEvent<Frame>) => {
-    const f = e.data
+  const line = bus(room, (f) => {
     if (!f || f.from === selfId || (f.to && f.to !== selfId)) return
     if (f.kind === 'bye') {
       if (seen.delete(f.from)) events.emit('leave', f.from)
@@ -58,7 +88,7 @@ export function localTransport(room: string): Transport {
       if (f.data instanceof ArrayBuffer) w.ok(f.data)
       else w.fail(new Error(f.err ?? 'failed'))
     }
-  }
+  })
 
   const beat = setInterval(() => {
     post({ kind: 'beat' })
@@ -81,7 +111,8 @@ export function localTransport(room: string): Transport {
     send: (data, to) => post({ kind: 'msg', data, to }),
     on: (event, cb) => events.on(event, cb),
     ping: async () => 1,
-    fetchBytes: (peerId, req, timeoutMs = 30_000) =>
+    health: () => (typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'ok'),
+    fetchBytes: (peerId, req, timeoutMs = 30_000, signal) =>
       new Promise((ok, fail) => {
         const rid = randomId(12)
         const timer = setTimeout(() => {
@@ -91,6 +122,10 @@ export function localTransport(room: string): Transport {
         waiting.set(rid, {
           ok: (b) => (clearTimeout(timer), ok(b)),
           fail: (e) => (clearTimeout(timer), fail(e)),
+        })
+        signal?.addEventListener('abort', () => {
+          clearTimeout(timer)
+          if (waiting.delete(rid)) fail(new Error('aborted'))
         })
         post({ to: peerId, kind: 'req', rid, data: req })
       }),
@@ -102,7 +137,7 @@ export function localTransport(room: string): Transport {
       open = false
       clearInterval(beat)
       removeEventListener('pagehide', bye)
-      bc.close()
+      line.close()
     },
   }
 }

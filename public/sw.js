@@ -1,14 +1,21 @@
 // CueUp service worker: makes the app installable and opens fast on repeat visits.
 // Pages: network first, cached copy when offline. Hashed build files: cache first.
 // It also streams files from someone else's computer to the player (see src/lib/stream.ts).
-const CACHE = 'cueup-v1'
+const CACHE = 'cueup-v2'
 const FILE = '/__cueup/file/'
 /** Same piece size as src/sync/files.ts, so each read is one piece. */
 const PIECE = 512 * 1024
 const READ_TIMEOUT = 90000
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icons/icon-192.png'])))
+  e.waitUntil(
+    caches.open(CACHE).then(async (c) => {
+      await c.addAll(['/', '/manifest.webmanifest', '/icons/icon-192.png'])
+      // The page is nothing without its script and style, and those were loaded before we were here.
+      const html = await (await c.match('/')).text()
+      await c.addAll([...new Set([...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]))])
+    }),
+  )
   self.skipWaiting()
 })
 
@@ -22,7 +29,17 @@ self.addEventListener('activate', (e) => {
 })
 
 // The page pings while it streams, which keeps this worker awake.
-self.addEventListener('message', () => {})
+// After a hard reload it asks us to take over again.
+self.addEventListener('message', (e) => {
+  if (e.data && e.data.t === 'claim') e.waitUntil(self.clients.claim())
+})
+
+const isHtml = (res) => (res.headers.get('content-type') || '').includes('text/html')
+const keep = (key, res) => {
+  const copy = res.clone()
+  caches.open(CACHE).then((c) => c.put(key, copy))
+  return res
+}
 
 self.addEventListener('fetch', (e) => {
   const req = e.request
@@ -38,38 +55,39 @@ self.addEventListener('fetch', (e) => {
   if (req.mode === 'navigate') {
     e.respondWith(
       fetch(req)
-        .then((res) => {
-          const copy = res.clone()
-          caches.open(CACHE).then((c) => c.put('/', copy))
-          return res
-        })
-        .catch(() => caches.match('/')),
+        // Only the app itself. An error page or a download would break the next start.
+        .then((res) => (res.ok && !res.redirected && isHtml(res) ? keep('/', res) : res))
+        .catch(async () => (await caches.match('/')) || Response.error()),
     )
     return
   }
 
   if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/')) {
+    // A page in place of a script means: this file is gone since the last release.
+    const good = (res) => res.ok && !isHtml(res)
     e.respondWith(
-      caches.match(req).then(
-        (hit) =>
-          hit ||
-          fetch(req).then((res) => {
-            if (res.ok) {
-              const copy = res.clone()
-              caches.open(CACHE).then((c) => c.put(req, copy))
-            }
-            return res
-          }),
-      ),
+      caches.match(req).then(async (hit) => {
+        if (hit) return hit
+        let res = await fetch(req)
+        // The browser may remember that it was gone, although it is back after a rollback.
+        if (!good(res)) res = await fetch(req, { cache: 'reload' })
+        return good(res) ? keep(req, res) : res
+      }),
     )
   }
 })
 
+/** Only film and sound. The name and type come from someone else, and this is our own address. */
+const MEDIA_TYPE = /^((video|audio)\/[a-z0-9.+-]{1,80}|application\/octet-stream)$/
+
 /** Answer the player's range request with bytes the page fetches from the file's owner. */
 async function streamFile(req, url) {
+  // For the player only, never as a page of its own.
+  if (req.mode === 'navigate' || !['', 'video', 'audio'].includes(req.destination)) return new Response(null, { status: 403 })
   const [tab, key] = url.pathname.slice(FILE.length).split('/')
   const size = Number(url.searchParams.get('size'))
-  const type = url.searchParams.get('type') || 'application/octet-stream'
+  const asked = url.searchParams.get('type') || ''
+  const type = MEDIA_TYPE.test(asked) ? asked : 'application/octet-stream'
   if (!tab || !key || !Number.isSafeInteger(size) || size <= 0) return new Response(null, { status: 400 })
 
   const range = req.headers.get('range')
@@ -105,6 +123,8 @@ async function streamFile(req, url) {
     'Content-Length': String(end - start + 1),
     'Accept-Ranges': 'bytes',
     'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
   }
   if (!m) return new Response(body, { status: 200, headers })
   return new Response(body, { status: 206, headers: { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}` } })

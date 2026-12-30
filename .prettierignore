@@ -1,0 +1,8 @@
+dist*
+**/dist
+android
+public
+*.md
+package-lock.json
+test-results
+playwright-report

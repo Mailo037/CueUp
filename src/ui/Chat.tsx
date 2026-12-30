@@ -1,7 +1,8 @@
-import { useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { t } from '../copy'
 import type { FeedEvent, FeedItem, Member, PartyLike, Snapshot } from '../sync/party'
 import {
+  IconAd,
   IconArrowDown,
   IconChat,
   IconFilm,
@@ -34,6 +35,7 @@ const EVENT_ICON: Record<FeedEvent, ReactNode> = {
   joined: <IconUserPlus size={14} />,
   left: <IconUserMinus size={14} />,
   removed: <IconUserX size={14} />,
+  ad: <IconAd size={14} />,
   play: <IconPlay size={14} />,
   pause: <IconPause size={14} />,
   seek: <IconJump size={14} />,
@@ -105,10 +107,23 @@ const clock = (ts: number) => {
   }
 }
 
-/** `reactions` adds an emoji button next to the input (shown on phones, where the bar under the video is hidden). */
-export function Chat({ party, snap, compact, reactions }: { party: PartyLike; snap: Snapshot; compact?: boolean; reactions?: boolean }) {
+type ChatProps = {
+  party: PartyLike
+  snap: Snapshot
+  compact?: boolean
+  /** Adds an emoji button next to the input (shown on phones, where the bar under the video is hidden). */
+  reactions?: boolean
+  /** What was written before, and where to keep it. The extension has two windows for one chat. */
+  draft?: { text: string; save: (text: string) => void }
+}
+
+export function Chat({ party, snap, compact, reactions, draft }: ChatProps) {
   const { feed, selfId, members, can, policy } = snap
-  const [text, setText] = useState('')
+  const [text, write] = useState(draft?.text ?? '')
+  const setText = (v: string) => {
+    write(v)
+    draft?.save(v)
+  }
   const [tray, setTray] = useState(false)
   const [picked, setPicked] = useState<Member[]>([])
   const [query, setQuery] = useState<{ start: number; q: string } | null>(null)
@@ -143,18 +158,20 @@ export function Chat({ party, snap, compact, reactions }: { party: PartyLike; sn
   const trayPop = usePresence(Boolean(reactions && tray && can.react), 200)
   const listRef = useRef<HTMLOListElement>(null)
   const stick = useRef(true)
-  const seen = useRef(feed.length)
+  const { heard } = snap
+  const seen = useRef(heard)
   const rows = useMemo(() => toRows(feed), [feed])
 
   // Follow new messages while you're at the bottom. If you scrolled up to read, count them instead.
   useLayoutEffect(() => {
     const el = listRef.current
-    const added = feed.slice(seen.current).filter((f) => f.type === 'chat' && f.from !== selfId).length
-    seen.current = feed.length
+    // A running total. The list itself stops growing at some point, and then its length says nothing.
+    const added = heard - seen.current
+    seen.current = heard
     if (!el) return
     if (stick.current) el.scrollTop = el.scrollHeight
-    else if (added) setUnread((n) => n + added)
-  }, [feed, selfId])
+    else if (added > 0) setUnread((n) => n + added)
+  }, [feed, heard])
 
   useLayoutEffect(() => {
     const el = listRef.current
@@ -194,6 +211,9 @@ export function Chat({ party, snap, compact, reactions }: { party: PartyLike; sn
     setQuery(null)
   }
 
+  const listId = useId()
+  const optionId = (i: number) => `${listId}-${i}`
+  const current = Math.min(active, suggestions.length - 1)
   const chatOff = !can.chat
   const placeholder = chatOff ? (policy && !policy.allow.chat ? t.chatOff : t.chatMuted) : t.chatPlaceholder
 
@@ -274,21 +294,23 @@ export function Chat({ party, snap, compact, reactions }: { party: PartyLike; sn
         </div>
       )}
       {mentionPop.mounted && shownSuggestions.length > 0 && (
-        <ul className="mention-list" role="listbox" aria-label={t.mention} data-leaving={mentionPop.leaving ? '' : undefined}>
+        <ul id={listId} className="mention-list" role="listbox" aria-label={t.mention} data-leaving={mentionPop.leaving ? '' : undefined}>
           {shownSuggestions.map((m, i) => (
-            <li key={m.id} role="option" aria-selected={i === active}>
-              <button
-                type="button"
-                className="mention-item"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pick(m)}
-                onMouseEnter={() => setActive(i)}
-              >
-                <span className="avatar avatar-xs" style={{ background: m.color, color: inkOn(m.color) }} aria-hidden="true">
-                  {m.name.slice(0, 1).toUpperCase()}
-                </span>
-                {m.name}
-              </button>
+            // The focus stays in the field. The field says which entry is chosen.
+            <li
+              key={m.id}
+              id={optionId(i)}
+              role="option"
+              aria-selected={i === current}
+              className="mention-item"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pick(m)}
+              onMouseEnter={() => setActive(i)}
+            >
+              <span className="avatar avatar-xs" style={{ background: m.color, color: inkOn(m.color) }} aria-hidden="true">
+                {m.name.slice(0, 1).toUpperCase()}
+              </span>
+              {m.name}
             </li>
           ))}
         </ul>
@@ -319,6 +341,8 @@ export function Chat({ party, snap, compact, reactions }: { party: PartyLike; sn
           value={chatOff ? '' : text}
           role="combobox"
           aria-expanded={suggestions.length > 0}
+          aria-controls={suggestions.length ? listId : undefined}
+          aria-activedescendant={suggestions.length ? optionId(current) : undefined}
           aria-autocomplete="list"
           onChange={(e) => {
             setText(e.target.value)
@@ -332,7 +356,7 @@ export function Chat({ party, snap, compact, reactions }: { party: PartyLike; sn
               setActive((a) => (a + (e.key === 'ArrowDown' ? 1 : suggestions.length - 1)) % suggestions.length)
             } else if (e.key === 'Enter' || e.key === 'Tab') {
               e.preventDefault()
-              pick(suggestions[Math.min(active, suggestions.length - 1)])
+              pick(suggestions[current])
             } else if (e.key === 'Escape') setQuery(null)
           }}
           onBlur={() => setQuery(null)}

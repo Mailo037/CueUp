@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { t } from '../copy'
-import { codeFromText } from '../lib/code'
 import { timecode } from '../lib/time'
-import { newRoomPath } from '../lib/links'
-import { parseMedia } from '../lib/media'
+import { joinFromText, newRoomPath, roomPath } from '../lib/links'
+import { isChannelLink, parseMedia } from '../lib/media'
 import { DesignPicker } from './DesignPicker'
 import { FileButton, setPendingFile } from './FilePick'
 import { IconCheckCircle, IconPhone, IconPuzzle } from './Icons'
 import { Logo } from './Logo'
 import { usePresence } from './motion'
 import { navigate } from './router'
-import { inApp } from '../lib/native'
+import { appUpdate, canPickFile, inApp } from '../lib/native'
 import { promptInstall, useInstallable } from './install'
 
 export function Home() {
@@ -21,8 +20,11 @@ export function Home() {
   const installable = useInstallable()
 
   const parsed = link.trim() ? parseMedia(link) : null
+  const channel = !!parsed && isChannelLink(parsed.media)
   const pageHost = parsed?.media.kind === 'page' ? parsed.media.host : null
-  const linkNote: ReactNode = linkError ? (
+  const linkNote: ReactNode = channel ? (
+    t.noVideoLink
+  ) : linkError ? (
     t.badLink
   ) : pageHost ? (
     t.pageLinkNote(pageHost)
@@ -43,15 +45,15 @@ export function Home() {
 
   const start = (e: FormEvent) => {
     e.preventDefault()
-    if (!parsed) return setLinkError(true)
+    if (!parsed || channel) return setLinkError(true)
     navigate(newRoomPath(parsed))
   }
 
   const join = (e: FormEvent) => {
     e.preventDefault()
-    const c = codeFromText(code)
-    if (!c) return setCodeError(true)
-    navigate(`/r/${c}`)
+    const to = joinFromText(code)
+    if (!to) return setCodeError(true)
+    navigate(roomPath(to.code, null, 0, to.fp))
   }
 
   return (
@@ -64,6 +66,14 @@ export function Home() {
       </header>
 
       <main>
+        {appUpdate && (
+          <aside className="app-update card">
+            <p>{t.appUpdate(appUpdate)}</p>
+            <a className="btn btn-secondary" href="/cueup.apk">
+              {t.appUpdateGet}
+            </a>
+          </aside>
+        )}
         <section className="hero">
           <div className="hero-copy">
             <h1 className="display hero-title">
@@ -114,20 +124,24 @@ export function Home() {
                   </span>
                 )}
               </p>
-              <div className="file-row">
-                <span className="join-or">{t.file.homeOr}</span>
-                <FileButton
-                  className="btn btn-secondary"
-                  label={t.file.pick}
-                  onFile={(f) => {
-                    setPendingFile(f)
-                    navigate(newRoomPath(null))
-                  }}
-                >
-                  {t.file.pick}
-                </FileButton>
-              </div>
-              <p className="note">{t.file.homeNote}</p>
+              {canPickFile && (
+                <>
+                  <div className="file-row">
+                    <span className="join-or">{t.file.homeOr}</span>
+                    <FileButton
+                      className="btn btn-secondary"
+                      label={t.file.pick}
+                      onFile={(f) => {
+                        setPendingFile(f)
+                        navigate(newRoomPath(null))
+                      }}
+                    >
+                      {t.file.pick}
+                    </FileButton>
+                  </div>
+                  <p className="note">{t.file.homeNote}</p>
+                </>
+              )}
             </form>
 
             <form className="join" onSubmit={join} noValidate>
@@ -141,7 +155,7 @@ export function Home() {
                 autoComplete="off"
                 autoCapitalize="characters"
                 spellCheck={false}
-                maxLength={64}
+                maxLength={2048}
                 placeholder={t.codePlaceholder}
                 value={code}
                 aria-invalid={codeError}
@@ -237,6 +251,7 @@ export function Home() {
 
       <footer className="footer">
         <p>{t.footer}</p>
+        <a href="/THIRD_PARTY_LICENSES.txt">{t.licences}</a>
       </footer>
     </div>
   )

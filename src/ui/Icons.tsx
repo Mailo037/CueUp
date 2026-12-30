@@ -253,3 +253,13 @@ export const IconReset = ({ size }: P) => (
   </svg>
 )
 
+export const IconAd = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="M4 10v4a1 1 0 0 0 1 1h3l8 4V5L8 9H5a1 1 0 0 0-1 1zM8 15v4M20 10v4" />
+  </svg>
+)
+export const IconReload = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5" />
+  </svg>
+)

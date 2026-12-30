@@ -106,9 +106,7 @@ export function useExitList<T extends { id: string }>(items: T[], ms = EXIT_MS):
 
   const liveIds = new Set(items.map((x) => x.id))
   const out: { item: T; leaving: boolean }[] = items.map((item) => ({ item, leaving: false }))
-  const ghosts = [...exiting.values()]
-    .filter((g) => !liveIds.has(g.item.id))
-    .sort((a, b) => a.index - b.index)
+  const ghosts = [...exiting.values()].filter((g) => !liveIds.has(g.item.id)).sort((a, b) => a.index - b.index)
   for (const g of ghosts) {
     out.splice(Math.min(g.index, out.length), 0, { item: g.item, leaving: true })
   }

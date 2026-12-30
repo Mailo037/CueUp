@@ -12,9 +12,7 @@ export function newCode(): string {
 
 /** Clean up what someone typed: "k7q-x4m" -> "K7QX4M". Returns null if it can't be a code. */
 export function normalizeCode(input: string): string | null {
-  const c = input
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '')
+  const c = input.toUpperCase().replace(/[^A-Z0-9]/g, '')
   if (c.length !== CODE_LENGTH) return null
   for (const ch of c) if (!CODE_ALPHABET.includes(ch)) return null
   return c

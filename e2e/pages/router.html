@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- This site keeps its own address behind the "#". -->
+<html lang="de">
+  <meta charset="utf-8" />
+  <title>Router</title>
+  <body style="margin: 0">
+    <div id="place"></div>
+    <script>
+      const show = () => {
+        // Like the usual routers: everything up to the "?" is the route, and it has to fit.
+        const film = /^#\/film\/(\d)(?:\?|$)/.exec(location.hash)
+        document.getElementById('place').innerHTML = film
+          ? `<video src="${film[1] === '2' ? 'episode2' : 'film'}.webm" controls style="width: 900px; height: 506px"></video>`
+          : '<h1>Film nicht gefunden</h1>'
+      }
+      addEventListener('hashchange', show)
+      show()
+      window.film = () => document.querySelector('video')
+    </script>
+  </body>
+</html>

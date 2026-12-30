@@ -75,7 +75,10 @@ describe('Party', () => {
     a.seek(100)
     await flush()
     expect(b.expected()).toBe(100)
-    const events = b.getSnapshot().feed.filter((f) => f.type === 'event').map((f) => (f.type === 'event' ? f.event : ''))
+    const events = b
+      .getSnapshot()
+      .feed.filter((f) => f.type === 'event')
+      .map((f) => (f.type === 'event' ? f.event : ''))
     expect(events).toEqual(['play', 'pause', 'seek'])
   })
 
@@ -162,7 +165,10 @@ describe('Party', () => {
     b.removeFromPlaylist(second!.id)
     await flush()
     expect(a.getSnapshot().playlist.map((x) => x.id)).toEqual([first!.id])
-    const events = a.getSnapshot().feed.filter((f) => f.type === 'event').map((f) => (f.type === 'event' ? f.event : ''))
+    const events = a
+      .getSnapshot()
+      .feed.filter((f) => f.type === 'event')
+      .map((f) => (f.type === 'event' ? f.event : ''))
     expect(events).toContain('pl-add')
     expect(events).toContain('pl-del')
   })

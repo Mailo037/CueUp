@@ -745,6 +745,18 @@ a {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
 }
+/* Only in the Android app, when a newer one is out */
+.app-update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  margin-bottom: 24px;
+}
+.app-update p {
+  flex: 1 1 16em;
+}
 .extra {
   padding: 24px;
   display: flex;
@@ -1053,6 +1065,31 @@ a {
 .screen-error p {
   max-width: 30em;
 }
+.screen-error {
+  align-content: center;
+  gap: 16px;
+}
+.screen-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+/* One part of the page crashed, the rest goes on. */
+.crash-part {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  background: var(--surface);
+  color: var(--fg);
+  border: var(--bw) solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.crash-part p {
+  flex: 1 1 16em;
+}
 
 .reactions {
   position: absolute;
@@ -1172,6 +1209,13 @@ a {
 .status-alone .status-dot {
   background: var(--accent-2);
 }
+.status-offline .status-dot,
+.status-blocked .status-dot {
+  background: var(--hot);
+}
+.status-held .status-dot {
+  background: var(--muted);
+}
 .status-live .status-dot {
   background: var(--ok);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent);
@@ -1260,9 +1304,16 @@ a {
   font-size: 1.05rem;
   font-weight: 750;
 }
-.invite p {
+.invite p,
+.trouble p {
   color: var(--muted);
   font-size: 0.9rem;
+}
+.trouble {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .people-list {
   list-style: none;
@@ -1907,15 +1958,33 @@ a {
   width: 10px;
   height: 20px;
 }
-.swatch-kino i:nth-child(1) { background: #110a0d; }
-.swatch-kino i:nth-child(2) { background: #f0a93a; }
-.swatch-kino i:nth-child(3) { background: #e0463c; }
-.swatch-pop i:nth-child(1) { background: #ece6ff; }
-.swatch-pop i:nth-child(2) { background: #ff5b2e; }
-.swatch-pop i:nth-child(3) { background: #ffd43b; }
-.swatch-klar i:nth-child(1) { background: #f6f7f9; }
-.swatch-klar i:nth-child(2) { background: #0d1117; }
-.swatch-klar i:nth-child(3) { background: #0e9f6e; }
+.swatch-kino i:nth-child(1) {
+  background: #110a0d;
+}
+.swatch-kino i:nth-child(2) {
+  background: #f0a93a;
+}
+.swatch-kino i:nth-child(3) {
+  background: #e0463c;
+}
+.swatch-pop i:nth-child(1) {
+  background: #ece6ff;
+}
+.swatch-pop i:nth-child(2) {
+  background: #ff5b2e;
+}
+.swatch-pop i:nth-child(3) {
+  background: #ffd43b;
+}
+.swatch-klar i:nth-child(1) {
+  background: #f6f7f9;
+}
+.swatch-klar i:nth-child(2) {
+  background: #0d1117;
+}
+.swatch-klar i:nth-child(3) {
+  background: #0e9f6e;
+}
 
 /* =====================================================================
    Design flourishes
@@ -2110,9 +2179,15 @@ a {
   font-size: 1.1rem;
   box-shadow: 3px 3px 0 var(--line);
 }
-[data-design='pop'] .step:nth-child(1) .step-num { background: var(--accent); }
-[data-design='pop'] .step:nth-child(2) .step-num { background: var(--accent-2); }
-[data-design='pop'] .step:nth-child(3) .step-num { background: var(--mint); }
+[data-design='pop'] .step:nth-child(1) .step-num {
+  background: var(--accent);
+}
+[data-design='pop'] .step:nth-child(2) .step-num {
+  background: var(--accent-2);
+}
+[data-design='pop'] .step:nth-child(3) .step-num {
+  background: var(--mint);
+}
 [data-design='pop'] .step {
   background: var(--surface);
   border: var(--bw) solid var(--line);
@@ -2515,7 +2590,7 @@ a {
   text-align: left;
   cursor: pointer;
 }
-[aria-selected='true'] > .mention-item {
+.mention-item[aria-selected='true'] {
   background: var(--surface-2);
 }
 .chat-form .input:disabled {
@@ -2672,6 +2747,15 @@ a {
   .page.room .people .link-btn,
   .page.room .people .rename {
     margin-top: 12px;
+  }
+  .page.room .trouble {
+    flex-shrink: 0;
+    padding: 12px 16px;
+    background: none;
+    border: 0;
+    border-bottom: var(--bw) solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
   }
   .page.room .invite {
     flex-shrink: 0;
@@ -2994,6 +3078,12 @@ a {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+  /* Without the flight up, the emoji just stands there until it is removed. */
+  .reaction {
+    animation: none !important;
+    opacity: 1;
+    transform: translateX(-50%);
+  }
 }
 
 /* =====================================================================
@@ -3315,7 +3405,9 @@ a {
     animation-name: k-float;
   }
   [data-design='klar'] .reaction-btn {
-    transition: transform 0.3s var(--ease), background-color 0.2s ease;
+    transition:
+      transform 0.3s var(--ease),
+      background-color 0.2s ease;
   }
   [data-design='klar'] .reaction-btn:hover {
     transform: translateY(-3px) scale(1.08);
@@ -3325,7 +3417,8 @@ a {
     transition-duration: 0.08s;
   }
   [data-design='klar'] .loading {
-    background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 40%, var(--fg) 50%, var(--muted) 60%, var(--muted) 100%) 0 0 / 200% 100%;
+    background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 40%, var(--fg) 50%, var(--muted) 60%, var(--muted) 100%) 0 0 / 200%
+      100%;
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;

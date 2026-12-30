@@ -1,10 +1,16 @@
 export type PlayerEvent =
   | { type: 'ready' }
   | { type: 'play' }
-  | { type: 'pause' }
+  /** `byPage`: nobody touched anything, so the page may just make room for an ad. */
+  | { type: 'pause'; byPage?: boolean }
   | { type: 'seek'; time: number }
   | { type: 'rate'; rate: number }
   | { type: 'ended' }
+  /**
+   * The player shows an ad instead of the video, or is done with it. `time`: where it cut in. At the
+   * end: where the film goes on, if the ad was a part of it. `paused`: it ended with a pause.
+   */
+  | { type: 'ad'; on: boolean; time?: number; paused?: boolean }
   | { type: 'error'; code: PlayerError }
 
 export type PlayerError = 'embed-blocked' | 'not-found' | 'load-failed'

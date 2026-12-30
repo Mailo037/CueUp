@@ -3,7 +3,9 @@
 # Pushing the same version again does nothing. It can also be started by hand (Actions tab).
 #
 # The APK: if the signing key is stored as repository secrets (see docs/RELEASING.md),
-# it is built and signed here. Otherwise the signed APK in public/cueup.apk is used.
+# it is built and signed here. Otherwise the signed APK in public/cueup.apk is used. That one may be
+# older than this release, so its file name says which version is really inside.
+# An APK signed with another key stops the release: phones would refuse it as an update.
 name: Release
 
 on:
@@ -56,8 +58,7 @@ jobs:
 
       - if: steps.v.outputs.new == 'true'
         run: |
-          npm run typecheck
-          npm test
+          npm run check
 
       - if: steps.v.outputs.new == 'true'
         run: npm run build
@@ -96,14 +97,25 @@ jobs:
         name: Collect files and notes
         env:
           TAG: ${{ steps.v.outputs.tag }}
+          VERSION: ${{ steps.v.outputs.version }}
           BUILT: ${{ steps.apk.outputs.built }}
         run: |
           mkdir out
           cp dist/cueup-extension.zip "out/CueUp-Erweiterung-$TAG.zip"
+          offered="$(node scripts/apk.mjs public/cueup.apk --version)"
           if [ "$BUILT" = "true" ]; then
-            cp android/app/build/outputs/apk/release/app-release.apk "out/CueUp-$TAG.apk"
+            apk=android/app/build/outputs/apk/release/app-release.apk
+            node scripts/apk.mjs "$apk" "$VERSION"
+            cp "$apk" "out/CueUp-$TAG.apk"
+            if [ "$offered" != "$VERSION" ]; then
+              echo "::warning::The website still offers app $offered. Put CueUp-$TAG.apk from this release at public/cueup.apk."
+            fi
           else
-            cp public/cueup.apk "out/CueUp-$TAG.apk"
+            node scripts/apk.mjs public/cueup.apk
+            cp public/cueup.apk "out/CueUp-v$offered.apk"
+            if [ "$offered" != "$VERSION" ]; then
+              echo "::warning::No signing key in the secrets, so this release has app $offered. See docs/RELEASING.md."
+            fi
           fi
           (cd out && sha256sum * > SHA256SUMS.txt)
           awk -v tag="$TAG" '/^## /{p = ($2 == tag); next} p' CHANGELOG.md > notes.md

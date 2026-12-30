@@ -87,7 +87,8 @@ export function parseMedia(input: string): Parsed | null {
 
 const LOCAL_ID = /^[A-Za-z0-9]{8,24}$/
 const DEV_ID = /^[A-Za-z0-9_-]{1,32}$/
-const MIME = /^[a-z]+\/[a-z0-9.+-]{1,80}$/
+/** Never "text/html" or the like: a shared file is served from our own address. */
+const MIME = /^(?:video|audio)\/[a-z0-9.+-]{1,80}$/
 
 /** Name cleaned up for showing it: no control characters, no folders. */
 export function cleanFileName(v: unknown): string {
@@ -160,9 +161,25 @@ export function sameMedia(a: Media | null, b: Media | null): boolean {
   return a.url === b.url
 }
 
+/** A YouTube link without a video in it: a channel, a playlist, the start page. */
+export function isChannelLink(m: Media): boolean {
+  if (m.kind !== 'page') return false
+  const host = new URL(m.url).hostname.toLowerCase()
+  return host === 'youtu.be' || YT_HOSTS.has(host)
+}
+
 /** Can the web app play this itself, or does it need the browser extension? */
 export function playsInWeb(m: Media | null): boolean {
   return !!m && m.kind !== 'page'
+}
+
+/** "%20" as a space again. Many links carry a lone "%", which can't be decoded; those stay as they are. */
+export function readable(part: string): string {
+  try {
+    return decodeURIComponent(part)
+  } catch {
+    return part
+  }
 }
 
 export function mediaLabel(m: Media): string {
@@ -175,7 +192,7 @@ export function mediaLabel(m: Media): string {
       return m.name
     default: {
       const u = toUrl(m.url)
-      return u ? decodeURIComponent(u.pathname.split('/').pop() || u.hostname) : m.url
+      return u ? readable(u.pathname.split('/').pop() || u.hostname) : m.url
     }
   }
 }

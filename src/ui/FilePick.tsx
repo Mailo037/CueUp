@@ -1,4 +1,5 @@
 import { useRef, type ReactNode } from 'react'
+import { canPickFile } from '../lib/native'
 import { IconFile } from './Icons'
 
 /** What the file picker offers. Anything the browser can play works; these are the usual ones. */
@@ -19,6 +20,7 @@ export function FileButton({
   children?: ReactNode
 }) {
   const input = useRef<HTMLInputElement>(null)
+  if (!canPickFile) return null
   return (
     <>
       <button type="button" className={className} aria-label={label} data-tip={tip} onClick={() => input.current?.click()}>

@@ -1,0 +1,17 @@
+<!doctype html>
+<!-- A start page with a big trailer that plays without sound. -->
+<html lang="de">
+  <meta charset="utf-8" />
+  <title>Startseite</title>
+  <body style="margin: 0">
+    <video src="ad.webm" autoplay muted loop style="width: 100vw; height: 70vh; object-fit: cover"></video>
+    <!-- With `?tile`: a silent preview of a whole film in a tile, like when the mouse rests on it. -->
+    <script>
+      if (location.search.includes('tile')) {
+        const v = document.querySelector('video')
+        v.src = 'long.webm'
+        v.style.cssText = 'width: 490px; height: 276px'
+      }
+    </script>
+  </body>
+</html>

@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- The player comes from another website and sits in a frame. -->
+<html lang="de">
+  <meta charset="utf-8" />
+  <title>Portal</title>
+  <body style="margin: 0">
+    <h1>Portal</h1>
+    <div id="place"></div>
+    <script>
+      const from = new URLSearchParams(location.search).get('from') || 'localhost:4971'
+      const src = `http://${from}/_test/player.html`
+      const load = () => {
+        document.getElementById('place').innerHTML = `<iframe src="${src}" width="920" height="520" allow="autoplay; fullscreen"></iframe>`
+      }
+      // A small trailer of the page's own, next to the player.
+      if (location.search.includes('teaser')) {
+        const v = document.createElement('video')
+        Object.assign(v, { src: 'ad.webm', muted: true, loop: true, width: 320, height: 180 })
+        document.body.prepend(v)
+        window.film = () => v
+        v.play()
+      }
+      // The frame often comes only after a click.
+      if (!location.search.includes('late')) load()
+      window.load = load
+    </script>
+  </body>
+</html>

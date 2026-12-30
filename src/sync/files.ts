@@ -29,8 +29,12 @@ export interface FileGate {
   dev(): string
   /** May this peer get pieces from us? */
   mayFetch(peer: string): boolean
-  /** Peer id of the person with this device id, if they are here. */
-  peerOf(dev: string): string | null
+  /** Everyone here with this device id. The same browser can be open in two tabs. */
+  peersOf(dev: string): string[]
+  /** Can we reach this peer directly? Files don't travel through other people. */
+  near(peer: string): boolean
+  /** Tell everyone in the party, or one of them. */
+  send(data: unknown, to?: string): void
   changed(): void
 }
 
@@ -46,8 +50,23 @@ export type FileSource =
   | { state: 'waiting' }
   /** The owner isn't here right now. */
   | { state: 'away' }
+  /** The owner is here, but there is no direct connection to them. */
+  | { state: 'far' }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** A piece that is on its way, or waiting for its turn. */
+interface Job {
+  key: string
+  m: LocalMedia
+  b: number
+  /** The player waits for it. Otherwise it is read-ahead. */
+  urgent: boolean
+  running: AbortController | null
+  promise: Promise<ArrayBuffer>
+  resolve: (buf: ArrayBuffer) => void
+  reject: (e: Error) => void
+}
 
 export class FileShare {
   private mine = new Map<string, Blob>()
@@ -55,31 +74,33 @@ export class FileShare {
   private have = new Map<string, Set<string>>()
   private cache = new Map<string, ArrayBuffer>()
   private cacheBytes = 0
-  private loading = new Map<string, Promise<ArrayBuffer>>()
-  private active = 0
-  private queue: (() => void)[] = []
+  private jobs = new Map<string, Job>()
+  /** Where the player reads. Some files keep picture and sound apart, so the last two places count. */
+  private spots: number[] = []
   private current: string | null = null
+  private got: string | null = null
 
   constructor(
     private t: Transport,
     private gate: FileGate,
   ) {
     t.serveBytes?.((req, from) => this.answer(req, from))
-    t.on('message', (raw, from) => this.onWire(raw, from))
-    t.on('join', (peer) => {
-      for (const id of this.mine.keys()) t.send({ t: 'have', id }, peer)
-    })
-    t.on('leave', (peer) => {
-      let hit = false
-      for (const s of this.have.values()) hit = s.delete(peer) || hit
-      if (hit) gate.changed()
-    })
+  }
+
+  /** Someone joined the party: tell them what we share. */
+  greet(peer: string) {
+    for (const id of this.mine.keys()) this.gate.send({ t: 'have', id }, peer)
+  }
+
+  /** Someone left the party. */
+  forget(peer: string) {
+    for (const s of this.have.values()) s.delete(peer)
   }
 
   /** Start sharing a file from this device. */
   share(id: string, file: Blob) {
     this.mine.set(id, file)
-    this.t.send({ t: 'have', id })
+    this.gate.send({ t: 'have', id })
     this.gate.changed()
   }
 
@@ -88,15 +109,22 @@ export class FileShare {
     return this.mine.get(id) ?? null
   }
 
+  /** Did any piece of this file reach us yet? If not, a player error says nothing about the format. */
+  arrived(id: string): boolean {
+    return this.got === id
+  }
+
   /** Only the file that is playing stays shared. Everything else is dropped. */
   keep(media: { kind: string; id?: string } | null) {
     const id = media?.kind === 'local' ? (media.id ?? null) : null
     if (id === this.current) return
     this.current = id
+    this.spots = []
+    for (const job of [...this.jobs.values()]) this.cancel(job)
     for (const fid of [...this.mine.keys()]) {
       if (fid === id) continue
       this.mine.delete(fid)
-      this.t.send({ t: 'gone', id: fid })
+      this.gate.send({ t: 'gone', id: fid })
     }
     for (const key of [...this.cache.keys()]) if (!key.startsWith(id + ':')) this.uncache(key)
   }
@@ -104,9 +132,10 @@ export class FileShare {
   source(m: LocalMedia): FileSource {
     if (this.mine.has(m.id)) return { state: 'mine' }
     if (m.dev === this.gate.dev()) return { state: 'pick' }
-    const peer = this.gate.peerOf(m.dev)
-    if (!peer) return { state: 'away' }
-    return this.have.get(m.id)?.has(peer) ? { state: 'ready' } : { state: 'waiting' }
+    const peers = this.gate.peersOf(m.dev)
+    if (!peers.length) return { state: 'away' }
+    if (this.owner(m)) return { state: 'ready' }
+    return { state: peers.some((p) => this.have.get(m.id)?.has(p)) ? 'far' : 'waiting' }
   }
 
   /** Bytes `start` to `end` (not included) of a shared file. */
@@ -114,10 +143,14 @@ export class FileShare {
     end = Math.min(end, m.size)
     if (start >= end) return new ArrayBuffer(0)
     const own = this.mine.get(m.id)
-    if (own) return own.slice(start, end).arrayBuffer()
+    if (own) {
+      this.got = m.id
+      return own.slice(start, end).arrayBuffer()
+    }
     const first = Math.floor(start / PIECE)
     const last = Math.floor((end - 1) / PIECE)
     const count = Math.ceil(m.size / PIECE)
+    this.lookAt(last)
     const needed: Promise<ArrayBuffer>[] = []
     for (let b = first; b <= last; b++) needed.push(this.piece(m, b, true))
     for (let b = last + 1; b < Math.min(count, last + 1 + AHEAD); b++) this.piece(m, b, false).catch(() => {})
@@ -141,21 +174,56 @@ export class FileShare {
     if (m.size > WHOLE_MAX) throw new Error('too big')
     const count = Math.ceil(m.size / PIECE)
     const parts: ArrayBuffer[] = new Array(count)
+    const stop = new AbortController()
     let next = 0
     let done = 0
     const worker = async () => {
       while (next < count) {
         const b = next++
-        parts[b] = await this.fetchPiece(m, b)
+        parts[b] = await this.fetchPiece(m, b, stop.signal)
         done += parts[b].byteLength
         progress(done / m.size)
       }
     }
-    await Promise.all(Array.from({ length: PARALLEL }, worker))
+    try {
+      await Promise.all(Array.from({ length: PARALLEL }, worker))
+    } catch (e) {
+      stop.abort()
+      throw e
+    }
     return new Blob(parts, { type: m.mime })
   }
 
+  onWire(msg: Record<string, unknown>, from: string) {
+    if ((msg.t !== 'have' && msg.t !== 'gone') || typeof msg.id !== 'string' || msg.id.length > 24) return
+    let set = this.have.get(msg.id)
+    if (msg.t === 'have') {
+      if (!set) {
+        // Nobody shares hundreds of files at once. Forget the oldest.
+        for (const id of this.have.keys()) if (this.have.size >= 100) this.have.delete(id)
+        this.have.set(msg.id, (set = new Set()))
+      }
+      set.add(from)
+    } else set?.delete(from)
+    this.gate.changed()
+  }
+
   // ---------- internals ----------
+
+  /** A person with the file whom we reach directly. */
+  private owner(m: LocalMedia): string | null {
+    const has = this.have.get(m.id)
+    return this.gate.peersOf(m.dev).find((p) => has?.has(p) && this.gate.near(p)) ?? null
+  }
+
+  /** The player reads here now. Read-ahead for places it has left only blocks the line. */
+  private lookAt(b: number) {
+    const covers = (spot: number, x: number) => x >= spot - 1 && x <= spot + AHEAD
+    this.spots = [b, ...this.spots.filter((s) => !covers(s, b) && !covers(b, s))].slice(0, 2)
+    for (const job of [...this.jobs.values()]) {
+      if (!job.urgent && !this.spots.some((s) => covers(s, job.b))) this.cancel(job)
+    }
+  }
 
   private piece(m: LocalMedia, b: number, urgent: boolean): Promise<ArrayBuffer> {
     const key = m.id + ':' + b
@@ -166,53 +234,91 @@ export class FileShare {
       this.cache.set(key, hit)
       return Promise.resolve(hit)
     }
-    const pending = this.loading.get(key)
-    if (pending) return pending
-    const p = this.slot(urgent, () => this.fetchPiece(m, b))
-      .then((buf) => {
-        if (this.current === m.id) this.store(key, buf)
-        return buf
+    let job = this.jobs.get(key)
+    if (job) job.urgent ||= urgent
+    else {
+      let resolve!: Job['resolve']
+      let reject!: Job['reject']
+      const promise = new Promise<ArrayBuffer>((ok, fail) => {
+        resolve = ok
+        reject = fail
       })
-      .finally(() => this.loading.delete(key))
-    this.loading.set(key, p)
-    return p
+      // Read-ahead that gets cancelled is nobody's problem.
+      promise.catch(() => {})
+      job = { key, m, b, urgent, running: null, promise, resolve, reject }
+      this.jobs.set(key, job)
+    }
+    this.pump()
+    return job.promise
   }
 
-  private async fetchPiece(m: LocalMedia, b: number): Promise<ArrayBuffer> {
+  /** Start the most important waiting pieces, at most PARALLEL at once. */
+  private pump() {
+    const jobs = [...this.jobs.values()]
+    const near = (j: Job) => {
+      const i = this.spots.findIndex((s) => j.b > s && j.b <= s + AHEAD)
+      return i < 0 ? 1e9 : i * 1e6 + j.b - this.spots[i]
+    }
+    const waiting = jobs
+      .filter((j) => !j.running)
+      .sort((a, b) => Number(b.urgent) - Number(a.urgent) || (a.urgent ? a.b - b.b : near(a) - near(b)))
+    let busy = jobs.length - waiting.length
+    for (const job of waiting) {
+      if (busy >= PARALLEL) {
+        if (!job.urgent) return
+        // The player waits for this one: make room by giving up the least useful read-ahead.
+        const loser = jobs.filter((j) => j.running && !j.urgent).sort((a, b) => near(b) - near(a))[0]
+        if (!loser) return
+        this.cancel(loser)
+      } else busy++
+      this.run(job)
+    }
+  }
+
+  private run(job: Job) {
+    const ctl = (job.running = new AbortController())
+    this.fetchPiece(job.m, job.b, ctl.signal)
+      .then(
+        (buf) => {
+          if (this.current === job.m.id) this.store(job.key, buf)
+          job.resolve(buf)
+        },
+        (e: Error) => job.reject(e),
+      )
+      .finally(() => {
+        if (this.jobs.get(job.key) === job) this.jobs.delete(job.key)
+        this.pump()
+      })
+  }
+
+  private cancel(job: Job) {
+    if (this.jobs.get(job.key) === job) this.jobs.delete(job.key)
+    job.running?.abort()
+    job.reject(new Error('not needed any more'))
+  }
+
+  private async fetchPiece(m: LocalMedia, b: number, signal: AbortSignal): Promise<ArrayBuffer> {
     const want = Math.min(PIECE, m.size - b * PIECE)
     const until = Date.now() + GIVE_UP_MS
     for (;;) {
+      if (signal.aborted) throw new Error('not needed any more')
       if (this.current !== m.id) throw new Error('not playing')
-      const peer = this.gate.peerOf(m.dev)
-      if (peer && this.t.fetchBytes && this.have.get(m.id)?.has(peer)) {
+      const peer = this.owner(m)
+      if (peer && this.t.fetchBytes) {
         try {
-          const buf = await this.t.fetchBytes(peer, { id: m.id, b }, 20_000)
-          if (buf.byteLength === want) return buf
+          const buf = await this.t.fetchBytes(peer, { id: m.id, b }, 30_000, signal)
+          if (buf.byteLength === want) {
+            this.got = m.id
+            return buf
+          }
         } catch {
           /* try again */
         }
       }
+      if (signal.aborted) throw new Error('not needed any more')
       if (Date.now() > until) throw new Error('file not available')
       await sleep(RETRY_MS)
     }
-  }
-
-  /** Run at most PARALLEL fetches at once. Pieces the player waits for go first. */
-  private slot<T>(urgent: boolean, run: () => Promise<T>): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
-      const go = () => {
-        this.active++
-        run()
-          .then(resolve, reject)
-          .finally(() => {
-            this.active--
-            this.queue.shift()?.()
-          })
-      }
-      if (this.active < PARALLEL) go()
-      else if (urgent) this.queue.unshift(go)
-      else this.queue.push(go)
-    })
   }
 
   private store(key: string, buf: ArrayBuffer) {
@@ -242,17 +348,5 @@ export class FileShare {
     const start = b * PIECE
     if (start >= file.size) throw new Error('out of range')
     return file.slice(start, Math.min(file.size, start + PIECE)).arrayBuffer()
-  }
-
-  private onWire(raw: unknown, from: string) {
-    if (!raw || typeof raw !== 'object') return
-    const msg = raw as { t?: unknown; id?: unknown }
-    if ((msg.t !== 'have' && msg.t !== 'gone') || typeof msg.id !== 'string' || msg.id.length > 24) return
-    let set = this.have.get(msg.id)
-    if (msg.t === 'have') {
-      if (!set) this.have.set(msg.id, (set = new Set()))
-      set.add(from)
-    } else set?.delete(from)
-    this.gate.changed()
   }
 }
