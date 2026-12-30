@@ -248,6 +248,8 @@ design.md                    Design-Regeln
 - Werbung mitten in einer Seite, die CueUp nicht kennt, erkennt die Erweiterung nicht immer. Dann hilft Pause drücken, das gilt für alle.
 - Erweiterung: Eine Party gleichzeitig. Wer eine neue startet, verlässt die alte.
 
-## Bibliotheken
+## Lizenz
+
+CueUp steht unter der [MIT-Lizenz](LICENSE). Du darfst den Code benutzen, ändern und weitergeben, solange der Lizenztext dabei bleibt.
 
 CueUp benutzt React, hls.js, Trystero und Schriften von Fontsource. Ihre Lizenzen stehen auf der Seite unter `/THIRD_PARTY_LICENSES.txt` und in der ZIP der Erweiterung. Der Build stellt die Datei selbst zusammen (`scripts/licences.mjs`).

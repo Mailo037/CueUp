@@ -27,6 +27,7 @@
 - Geht etwas kaputt, bleibt der Rest der Seite benutzbar.
 - Menüs und die @-Liste gehen mit der Tastatur und mit Screenreadern.
 - Party-Links zeigen in WhatsApp und anderen Apps ein Vorschaubild.
+- Der Code von CueUp steht jetzt unter der MIT-Lizenz.
 
 **Android-App** (sobald die neue App auf der Startseite liegt)
 - Ein Tipp auf das App-Symbol wirft dich nicht mehr aus der Party.
