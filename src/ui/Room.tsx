@@ -41,6 +41,7 @@ import { Playlist } from './Playlist'
 import { ReactionBar } from './Reactions'
 import { linkProps, navigate } from './router'
 import { Splitter } from './Splitter'
+import { statusKind, statusLabel } from './status'
 import { useLink } from './useLink'
 import { useParty, useSnapshot, type Me } from './useParty'
 
@@ -423,13 +424,9 @@ function Status({ party, snap }: { party: Party; snap: Snapshot }) {
     const id = setInterval(() => force((n) => n + 1), 500)
     return () => clearInterval(id)
   }, [])
-  const label = snap.held
-    ? t.ads.pause
-    : { connecting: t.connecting, alone: t.alone, offline: t.offline, blocked: t.netBlocked, live: t.inRoom(snap.members.length) }[
-        snap.status
-      ]
+  const label = statusLabel(snap)
   return (
-    <div className={`status status-${snap.held ? 'held' : snap.status}`} title={label}>
+    <div className={`status status-${statusKind(snap)}`} title={label}>
       <span className="status-dot" aria-hidden="true" />
       <span className="status-label swap" key={label}>
         {label}

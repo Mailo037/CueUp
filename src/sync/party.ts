@@ -442,9 +442,10 @@ export class Party {
     this.commit({ rate }, 'rate')
     return true
   }
-  setMedia(media: Media, start = 0, playing = false): boolean {
+  /** `length`: how long it is, if you know already. */
+  setMedia(media: Media, start = 0, playing = false, length = 0): boolean {
     if (!this.allowed('media')) return false
-    this.commit({ media, position: start, playing, queueId: null }, 'media')
+    this.commit({ media, position: start, playing, queueId: null }, 'media', false, length)
     return true
   }
 
@@ -679,9 +680,10 @@ export class Party {
     return true
   }
 
-  private commit(patch: Partial<PlayState>, act: Action, go = false) {
+  private commit(patch: Partial<PlayState>, act: Action, go = false, length = 0) {
     const position = Math.max(0, patch.position ?? this.expected())
     this.become({ ...this.st, ...patch, position, rev: this.st.rev + 1, by: this.selfId })
+    this.noteDuration(length)
     this.anchor = this.now()
     this.solo = !this.members.size
     this.unsure = null

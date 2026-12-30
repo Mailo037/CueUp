@@ -1,7 +1,8 @@
 export type PlayerEvent =
   | { type: 'ready' }
   | { type: 'play' }
-  | { type: 'pause' }
+  /** `byPage`: nobody touched anything, so the page may just make room for an ad. */
+  | { type: 'pause'; byPage?: boolean }
   | { type: 'seek'; time: number }
   | { type: 'rate'; rate: number }
   | { type: 'ended' }

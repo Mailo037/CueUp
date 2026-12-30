@@ -13,6 +13,7 @@ body {
 }
 
 .sp {
+  position: relative;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -169,6 +170,15 @@ body {
   border-radius: var(--radius-sm);
   padding: 12px;
 }
+.sp-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sp-notice[data-leaving] {
+  opacity: 0;
+  transition: opacity 0.2s var(--ease);
+}
 .sp-notice-strong {
   color: var(--fg);
 }
@@ -296,6 +306,19 @@ html.in-mini body {
 }
 .mini-actions [data-tip]::before {
   right: -4px;
+}
+/* The bubble with a message: as high as its text */
+.mini-note {
+  height: auto;
+}
+.mini-note .sp-notice {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.mini-name {
+  font-weight: 700;
+  font-size: 0.875rem;
 }
 .mini-body-inner {
   flex: 1;

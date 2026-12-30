@@ -1,7 +1,12 @@
-// Content script. Injected into the tab of a party (and again after it reloads).
-// - finds the page's main <video> and passes play/pause/seek to the party host
-// - shows the floating mini window on the page when asked
-import { VIDEO_PORT, type MiniMode, type ToContent, type ToPanel } from './bridge'
+// Content script. Injected into every frame of the party's tab (and again after it reloads).
+// - finds the film in this frame and passes play/pause/seek and ads to the party
+// - tells where big embedded players come from, in case we can't look into them
+// - shows the floating mini window on the page when asked (only the page itself, not its frames)
+import { VIDEO_PORT, type ToContent, type ToPanel, type ToWorker } from './bridge'
+import { area, findAll, visible } from './dom'
+import { Film, type FilmEvent } from './film'
+import { float, type Float } from './float'
+import { compare } from './page'
 
 type W = Window & { __cueupLoaded?: boolean; __cueupConnect?: () => void }
 const w = window as W
@@ -13,88 +18,63 @@ else {
 }
 
 function boot() {
+  const top = window === window.top
   let port: chrome.runtime.Port | null = null
-  let video: HTMLVideoElement | null = null
-  let detach = () => {}
-  let buffering = false
+  let film: Film | null = null
+  let mini: Float | null = null
   let timers: ReturnType<typeof setInterval>[] = []
+  let frames: string[] = []
+  let told = ''
+  /** Embedded frames we asked to be let into, and how often. */
+  let asked = new Map<HTMLIFrameElement, { src: string; at: number; n: number }>()
 
   const post = (m: ToPanel) => {
     try {
       port?.postMessage(m)
     } catch {
-      /* host is gone */
+      /* the party is gone */
     }
   }
 
-  // ---------------------------------------------------------------- the video
-
-  const pick = (): HTMLVideoElement | null => {
-    let best: HTMLVideoElement | null = null
-    let bestArea = 0
-    for (const v of document.querySelectorAll('video')) {
-      const r = v.getBoundingClientRect()
-      const area = r.width * r.height * (v.duration > 0 ? 2 : 1)
-      if (area > bestArea) {
-        best = v
-        bestArea = area
-      }
+  const state = (): ToPanel => {
+    const v = film?.video
+    const finite = (n: number) => (Number.isFinite(n) ? n : 0)
+    return {
+      t: 'state',
+      ready: !!film?.ready,
+      time: film?.time ?? 0,
+      duration: finite(film?.length ?? 0),
+      paused: film?.paused ?? true,
+      rate: v?.playbackRate ?? 1,
+      buffering: !!film?.buffering || (!!v?.seeking && !film?.ad),
+      ad: !!film?.ad,
+      gen: film?.gen ?? 0,
+      score: film?.score ?? 0,
+      main: !!film?.main,
+      url: location.href,
+      frames,
     }
-    return best
   }
 
-  const state = (): ToPanel => ({
-    t: 'state',
-    ready: !!video && video.readyState >= 1,
-    time: video?.currentTime ?? 0,
-    duration: video && Number.isFinite(video.duration) ? video.duration : 0,
-    paused: video ? video.paused || video.ended : true,
-    rate: video?.playbackRate ?? 1,
-    buffering: buffering || !!video?.seeking,
-  })
-
-  const attach = (v: HTMLVideoElement) => {
-    detach()
-    video = v
-    const evt = (type: 'play' | 'pause' | 'seek' | 'rate' | 'ended') => () => {
-      if (type === 'pause' && v.ended) return
-      post({ t: 'evt', type, time: v.currentTime, rate: v.playbackRate })
-      post(state())
-    }
-    const handlers: [string, () => void][] = [
-      ['play', evt('play')],
-      ['pause', evt('pause')],
-      ['seeked', evt('seek')],
-      ['ratechange', evt('rate')],
-      ['ended', evt('ended')],
-      ['loadedmetadata', () => post(state())],
-      ['seeking', () => post(state())],
-      ['waiting', () => (buffering = true)],
-      ['playing', () => (buffering = false)],
-      ['canplay', () => (buffering = false)],
-    ]
-    for (const [n, h] of handlers) v.addEventListener(n, h)
-    detach = () => {
-      for (const [n, h] of handlers) v.removeEventListener(n, h)
-      video = null
-    }
-    post(state())
+  /** With a film: always. Without one: only what's new, a page can have dozens of frames. */
+  const report = (force = false) => {
+    const m = state()
+    const s = JSON.stringify(m)
+    if (!force && !film?.video && s === told) return
+    told = s
+    post(m)
   }
 
-  // Sites swap their <video> element (next episode, ads). Keep following the main one.
-  const follow = () => {
-    const v = pick()
-    if (v && v !== video) attach(v)
-    else if (video && !video.isConnected) {
-      detach()
-      post(state())
-    }
+  const onFilm = (type: FilmEvent, time: number) => {
+    post({ t: 'evt', type, time, rate: film?.video?.playbackRate ?? 1 })
+    report()
   }
 
   const run = async (m: Extract<ToContent, { t: 'cmd' }>) => {
     let ok = true
-    const v = video
-    if (v) {
+    const v = film?.video
+    // The ad runs on its own. What the party wants comes after it.
+    if (v && !film?.ad) {
       if (m.c === 'play') {
         try {
           await v.play()
@@ -104,118 +84,98 @@ function boot() {
       } else if (m.c === 'pause') v.pause()
       else if (m.c === 'seek' && typeof m.v === 'number') v.currentTime = m.v
       else if (m.c === 'rate' && typeof m.v === 'number') v.playbackRate = m.v
-    } else ok = false
+    }
     post({ t: 'res', id: m.id, ok })
-    post(state())
+    film?.tick()
+    report()
   }
 
-  // ---------------------------------------------------------------- the mini window
+  // ---------------------------------------------------------------- frames in here
 
-  let host: HTMLDivElement | null = null
-  let frame: HTMLIFrameElement | null = null
-  let pos = { right: 20, bottom: 20 }
-  chrome.storage.local
-    .get('miniPos')
-    .then((r) => {
-      if (r.miniPos) pos = r.miniPos as typeof pos
-      place()
-    })
-    .catch(() => {})
-
-  const SIZE: Record<MiniMode, [number, number]> = { open: [340, 480], bubble: [60, 60], off: [0, 0] }
-
-  const place = () => {
-    if (!host) return
-    const [wdt, hgt] = SIZE[(host.dataset.mode as MiniMode) || 'bubble']
-    pos.right = Math.min(Math.max(pos.right, 8), Math.max(8, innerWidth - wdt - 8))
-    pos.bottom = Math.min(Math.max(pos.bottom, 8), Math.max(8, innerHeight - hgt - 8))
-    host.style.right = pos.right + 'px'
-    host.style.bottom = pos.bottom + 'px'
+  const letIn = () => {
+    const m: ToWorker = { t: 'cueup:inject' }
+    chrome.runtime.sendMessage(m).catch(() => {})
   }
 
-  const onFrameMessage = (e: MessageEvent) => {
-    if (!frame || e.source !== frame.contentWindow) return
-    const d = e.data as { type?: string; dx?: number; dy?: number }
-    if (d?.type === 'cueup:drag' && typeof d.dx === 'number' && typeof d.dy === 'number') {
-      pos = { right: pos.right - d.dx, bottom: pos.bottom - d.dy }
-      place()
-    } else if (d?.type === 'cueup:drag-end') chrome.storage.local.set({ miniPos: pos }).catch(() => {})
-  }
-
-  // In fullscreen only the fullscreen element is visible, so the mini window moves into it.
-  const onFullscreen = () => {
-    if (!host) return
-    const fs = document.fullscreenElement
-    const target = fs && fs.tagName !== 'VIDEO' ? fs : document.documentElement
-    if (host.parentElement !== target) target.appendChild(host)
-  }
-
-  const showMini = (show: boolean, mode: MiniMode) => {
-    if (!show) {
-      host?.remove()
-      host = null
-      frame = null
-      removeEventListener('message', onFrameMessage)
-      document.removeEventListener('fullscreenchange', onFullscreen)
-      return
+  /** Players often sit in a frame, and that often comes later or changes with the next episode. */
+  const lookAtFrames = () => {
+    const now = performance.now()
+    const mine = film?.length ? film.score / 2 : 0
+    const from = new Set<string>()
+    const next: typeof asked = new Map()
+    let ask = false
+    for (const f of findAll<HTMLIFrameElement>('iframe')) {
+      if (!visible(f)) continue
+      const size = area(f)
+      if (size < innerWidth * innerHeight * 0.15) continue
+      const old = asked.get(f)
+      const a = old?.src === f.src ? old : { src: f.src, at: now, n: 0 }
+      next.set(f, a)
+      // It loads at its own pace. Try right away, and twice more a bit later.
+      if (now - a.at >= [0, 2000, 7000][a.n]) {
+        a.n++
+        ask = true
+      }
+      try {
+        const u = new URL(f.src)
+        if (/^https?:$/.test(u.protocol) && u.origin !== location.origin && size > mine) from.add(u.origin)
+      } catch {
+        /* about:blank and the like */
+      }
     }
-    if (!host) {
-      host = document.createElement('div')
-      host.id = 'cueup-mini'
-      const shadow = host.attachShadow({ mode: 'closed' })
-      const style = document.createElement('style')
-      style.textContent = `
-        :host { all: initial; position: fixed; z-index: 2147483647; }
-        iframe { display: block; border: 0; width: 340px; height: min(480px, calc(100vh - 32px));
-          border-radius: 18px; background: transparent; color-scheme: normal;
-          box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 20px 60px -12px rgba(0,0,0,.45);
-          transition: width .45s cubic-bezier(.16,1,.3,1), height .45s cubic-bezier(.16,1,.3,1), border-radius .45s cubic-bezier(.16,1,.3,1); }
-        :host([data-mode="bubble"]) iframe { width: 60px; height: 60px; border-radius: 50%; }
-        @media (prefers-reduced-motion: reduce) { iframe { transition: none; } }`
-      frame = document.createElement('iframe')
-      frame.title = 'CueUp'
-      frame.allow = 'clipboard-write'
-      frame.src = chrome.runtime.getURL('mini.html')
-      shadow.append(style, frame)
-      document.documentElement.appendChild(host)
-      addEventListener('message', onFrameMessage)
-      document.addEventListener('fullscreenchange', onFullscreen)
-      onFullscreen()
-    }
-    host.dataset.mode = mode
-    place()
+    asked = next
+    frames = [...from].slice(0, 5)
+    if (ask) letIn()
   }
-  addEventListener('resize', place)
+  const onLoad = (e: Event) => {
+    if (e.target instanceof HTMLIFrameElement && area(e.target) > 0) letIn()
+  }
 
   // ---------------------------------------------------------------- connection
 
   const stop = () => {
     timers.forEach(clearInterval)
     timers = []
-    detach()
-    showMini(false, 'off')
+    document.removeEventListener('load', onLoad, true)
+    film?.stop()
+    film = null
+    mini?.show(false, 'off')
+    told = ''
+    asked = new Map()
     port = null
   }
 
   const connect = () => {
     if (port) return
-    const p = chrome.runtime.connect({ name: VIDEO_PORT })
+    let p: chrome.runtime.Port
+    try {
+      p = chrome.runtime.connect({ name: VIDEO_PORT })
+    } catch {
+      return // the extension was updated, this copy is from before
+    }
     port = p
+    const f = new Film(onFilm, () => report(), (a, b) => compare(a, b) === 'same')
+    film = f
     p.onMessage.addListener((m: ToContent) => {
       if (m.t === 'cmd') void run(m)
-      else if (m.t === 'mini') showMini(m.show, m.mode)
-      else if (m.t === 'end') {
+      else if (m.t === 'length') f.setPartyLength(m.v)
+      else if (m.t === 'mini' && top) {
+        mini ??= float()
+        mini.show(m.show, m.mode)
+      } else if (m.t === 'end') {
         p.disconnect()
-        stop()
+        if (port === p) stop()
       }
     })
     p.onDisconnect.addListener(() => {
       void chrome.runtime.lastError
       if (port === p) stop()
     })
-    follow()
-    post(state())
-    timers = [setInterval(follow, 1500), setInterval(() => post(state()), 500)]
+    document.addEventListener('load', onLoad, true)
+    f.tick()
+    lookAtFrames()
+    report(true)
+    timers = [setInterval(() => f.tick(), 250), setInterval(() => report(), 500), setInterval(lookAtFrames, 1000)]
   }
 
   w.__cueupConnect = connect

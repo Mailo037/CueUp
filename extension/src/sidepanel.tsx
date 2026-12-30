@@ -2,18 +2,19 @@
 // Before a party: shows what you can do on the current tab.
 // During a party: code, people, chat and reactions. The party itself runs in the
 // offscreen document, so closing the panel doesn't end it.
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import './fonts'
 import '../../src/styles/app.css'
 import './ext.css'
 import { t } from '../../src/copy'
-import { codeFromText, newCode } from '../../src/lib/code'
-import { newRoomPath, roomUrl } from '../../src/lib/links'
+import { newCode } from '../../src/lib/code'
+import { joinFromPage, joinFromText, newRoomPath, withoutJoin, type Join } from '../../src/lib/links'
 import { youTubeId, type Media } from '../../src/lib/media'
 import { KEYS, load, save } from '../../src/lib/storage'
 import { timecode } from '../../src/lib/time'
 import { COLORS, type PartyLike, type Snapshot } from '../../src/sync/party'
+import { AdBanner } from '../../src/ui/Ads'
 import { Chat } from '../../src/ui/Chat'
 import { applyDesign } from '../../src/ui/design'
 import { DesignPicker } from '../../src/ui/DesignPicker'
@@ -21,32 +22,22 @@ import { DeniedToast, HostSettings, SecretCode } from '../../src/ui/Host'
 import { IconCheck, IconCopy, IconLeave } from '../../src/ui/Icons'
 import { Mark } from '../../src/ui/Logo'
 import { People } from '../../src/ui/People'
-import { ReactionBar } from '../../src/ui/Reactions'
+import { ReactionBar, Reactions } from '../../src/ui/Reactions'
+import { statusKind, statusLabel } from '../../src/ui/status'
 import { useSnapshot, type Me } from '../../src/ui/useParty'
 import { PANEL_PORT, type Session } from './bridge'
 import { IconFloat } from './icons'
-import { endParty, Link, useLink } from './remote'
+import { Access, Away, partyLink, WEB } from './notices'
+import { hostOf } from './page'
+import { askAccess, endParty, injectAgain, Link, useLink } from './remote'
 
-const WEB = (import.meta.env.VITE_CUEUP_WEB as string) || 'http://localhost:5173'
 // `?tab=123` pins the panel to one tab instead of following the active one (used by tests).
 const PINNED = Number(new URLSearchParams(location.search).get('tab')) || null
 
-type TabInfo = { id: number; windowId: number; url: string; host: string; title: string; icon?: string }
-type Mode =
-  | { kind: 'loading' }
-  | { kind: 'restricted' }
-  | { kind: 'join'; code: string }
-  | { kind: 'youtube'; media: Media }
-  | { kind: 'page' }
-  | { kind: 'novideo' }
-
-const hostOf = (url: string) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '')
-  } catch {
-    return ''
-  }
-}
+type TabInfo = { id: number; windowId: number; url: string; host: string; title: string; icon?: string; loading: boolean }
+type Mode = { kind: 'loading' } | { kind: 'restricted' } | { kind: 'join'; join: Join } | { kind: 'youtube'; media: Media } | PageMode
+/** `frames`: where big embedded players come from. We need access to those as well. */
+type PageMode = { kind: 'page' | 'novideo'; frames: string[] }
 
 function myColor(): string {
   let c = load(KEYS.color)
@@ -59,21 +50,33 @@ function myColor(): string {
 
 const toInfo = (tab: chrome.tabs.Tab | undefined): TabInfo | null =>
   tab?.id != null && tab.url
-    ? { id: tab.id, windowId: tab.windowId, url: tab.url, host: hostOf(tab.url), title: tab.title ?? '', icon: tab.favIconUrl }
+    ? {
+        id: tab.id,
+        windowId: tab.windowId,
+        url: tab.url,
+        host: hostOf(tab.url),
+        title: tab.title ?? '',
+        icon: tab.favIconUrl,
+        loading: tab.status === 'loading',
+      }
     : null
 
-/** The tab the panel is looking at. Follows tab switches and page loads. */
+/** The tab the panel is looking at. Follows tab switches and page loads, and ignores all other tabs. */
 function useCurrentTab(): TabInfo | null {
   const [tab, setTab] = useState<TabInfo | null>(null)
   useEffect(() => {
+    let shown: number | null = null
     const refresh = async () => {
-      if (PINNED) return setTab(toInfo(await chrome.tabs.get(PINNED).catch(() => undefined)))
-      const [active] = await chrome.tabs.query({ active: true, currentWindow: true })
-      setTab(toInfo(active))
+      const [active] = PINNED
+        ? [await chrome.tabs.get(PINNED).catch(() => undefined)]
+        : await chrome.tabs.query({ active: true, currentWindow: true })
+      const next = toInfo(active)
+      shown = next?.id ?? null
+      setTab((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next))
     }
-    refresh()
-    const onUpdated = (_id: number, info: chrome.tabs.OnUpdatedInfo) => {
-      if (info.url || info.status === 'complete') refresh()
+    void refresh()
+    const onUpdated = (id: number) => {
+      if (id === shown || shown === null) void refresh()
     }
     chrome.tabs.onActivated.addListener(refresh)
     chrome.tabs.onUpdated.addListener(onUpdated)
@@ -85,24 +88,50 @@ function useCurrentTab(): TabInfo | null {
   return tab
 }
 
+/** Runs in every frame of the page: are there videos, and big frames that may hold one? */
+function peek(): { videos: number; frames: string[] } {
+  const roots: ParentNode[] = [document]
+  const frames: string[] = []
+  let videos = 0
+  // The list grows while we walk through it.
+  for (const root of roots) {
+    videos += root.querySelectorAll('video').length
+    for (const f of root.querySelectorAll('iframe')) {
+      const r = f.getBoundingClientRect()
+      if (r.width * r.height < innerWidth * innerHeight * 0.15) continue
+      try {
+        const u = new URL(f.src)
+        if (/^https?:$/.test(u.protocol) && u.origin !== location.origin) frames.push(u.origin)
+      } catch {
+        /* about:blank and the like */
+      }
+    }
+    for (const el of root.querySelectorAll('*')) {
+      if (!el.shadowRoot && !el.localName.includes('-')) continue
+      const inner = el.shadowRoot ?? (el instanceof HTMLElement ? chrome.dom.openOrClosedShadowRoot(el) : null)
+      if (inner) roots.push(inner)
+    }
+  }
+  return { videos, frames }
+}
+
 async function detect(tab: TabInfo): Promise<Mode> {
   const { url } = tab
   if (!/^https?:/.test(url) || /chromewebstore\.google\.com|chrome\.google\.com\/webstore/.test(url)) return { kind: 'restricted' }
-  const hash = url.match(/[#&]cueup=([A-Za-z0-9]{6})/)
-  const code = hash && codeFromText(hash[1])
-  if (code) return { kind: 'join', code }
+  const join = joinFromPage(url)
+  if (join) return { kind: 'join', join }
   const id = youTubeId(new URL(url))
   if (id) return { kind: 'youtube', media: { kind: 'youtube', id, url: `https://www.youtube.com/watch?v=${id}` } }
   try {
-    const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => document.querySelectorAll('video').length })
-    return res?.result ? { kind: 'page' } : { kind: 'novideo' }
+    const found = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: peek })
+    const videos = found.reduce((n, f) => n + (f.result?.videos ?? 0), 0)
+    const frames = [...new Set(found.flatMap((f) => f.result?.frames ?? []))]
+    return { kind: videos || frames.length ? 'page' : 'novideo', frames: videos ? [] : frames }
   } catch {
     // No access yet. We'll ask when you start.
-    return { kind: 'page' }
+    return { kind: 'page', frames: [] }
   }
 }
-
-const inject = (tabId: number) => chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] })
 
 const link = new Link(PANEL_PORT)
 link.open(false).then((ok) => {
@@ -131,15 +160,20 @@ function Start({ tab }: { tab: TabInfo | null }) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const check = useCallback(() => {
-    if (!tab) return
-    setMode({ kind: 'loading' })
-    detect(tab).then(setMode)
-  }, [tab])
+  const [again, setAgain] = useState(0)
+  const { id, url, loading } = tab ?? {}
+  useEffect(() => setError(null), [id, url])
   useEffect(() => {
-    setError(null)
-    check()
-  }, [check])
+    if (!tab) return
+    let alive = true
+    // What's on screen stays until we know better, so nobody loses the field they're typing in.
+    void detect(tab).then((m) => alive && setMode(m))
+    return () => {
+      alive = false
+    }
+    // Only a new address or a finished page can change the answer, not a new title.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, url, loading, again])
 
   const me = (): Me | null => {
     const n = name.replace(/\s+/g, ' ').trim().slice(0, 24)
@@ -152,18 +186,20 @@ function Start({ tab }: { tab: TabInfo | null }) {
     return { name: n, color: myColor() }
   }
 
-  const begin = async (roomCode: string, create = false) => {
+  const begin = async (join: Join, create = false) => {
     const who = me()
     if (!who || !tab || busy) return
     setBusy(true)
     setError(null)
     // Ask once per site, so the panel can follow the video after reloads and new episodes.
-    await chrome.permissions.request({ origins: [new URL(tab.url).origin + '/*'] }).catch(() => false)
+    const inFrames = mode.kind === 'page' ? mode.frames : []
+    await askAccess([new URL(tab.url).origin, ...inFrames])
     const session: Session = {
-      code: roomCode,
+      code: join.code,
+      fp: join.fp,
       tabId: tab.id,
       windowId: tab.windowId,
-      url: tab.url.split('#')[0],
+      url: withoutJoin(tab.url),
       host: tab.host,
       me: who,
       create,
@@ -174,7 +210,9 @@ function Start({ tab }: { tab: TabInfo | null }) {
       await tellWindow()
       link.post({ t: 'start', session })
       await chrome.storage.session.set({ party: session })
-      await inject(tab.id)
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] })
+      // And into the frames, as far as we may.
+      void injectAgain(tab.id)
     } catch {
       endParty(link)
       setError(t.ext.needAccess)
@@ -205,12 +243,13 @@ function Start({ tab }: { tab: TabInfo | null }) {
 
   const joinCode = (e: FormEvent) => {
     e.preventDefault()
-    const c = codeFromText(code)
-    if (!c) return setCodeError(true)
-    void begin(c)
+    const j = joinFromText(code)
+    if (!j) return setCodeError(true)
+    void begin(j)
   }
 
-  const canAct = mode.kind === 'join' || mode.kind === 'page' || mode.kind === 'youtube'
+  const canAct = mode.kind !== 'loading' && mode.kind !== 'restricted'
+  const startNew = () => void begin({ code: newCode(), fp: null }, true)
 
   return (
     <div className="sp">
@@ -258,7 +297,7 @@ function Start({ tab }: { tab: TabInfo | null }) {
         {mode.kind === 'novideo' && (
           <div className="sp-actions">
             <p className="sp-msg">{t.ext.noVideo}</p>
-            <button className="btn btn-secondary btn-block" type="button" onClick={check}>
+            <button className="btn btn-secondary btn-block" type="button" onClick={() => setAgain((n) => n + 1)}>
               {t.ext.checkAgain}
             </button>
           </div>
@@ -266,8 +305,8 @@ function Start({ tab }: { tab: TabInfo | null }) {
 
         {mode.kind === 'join' && (
           <div className="sp-actions">
-            <button className="btn btn-primary btn-block" type="button" disabled={busy} onClick={() => begin(mode.code)}>
-              {t.ext.joinFound(mode.code)}
+            <button className="btn btn-primary btn-block" type="button" disabled={busy} onClick={() => begin(mode.join)}>
+              {t.ext.joinFound(mode.join.code)}
             </button>
             <p className="note">{t.ext.pageHint}</p>
           </div>
@@ -279,7 +318,7 @@ function Start({ tab }: { tab: TabInfo | null }) {
               {t.ext.startYouTube}
             </button>
             <p className="note">{t.ext.ytHint}</p>
-            <button className="btn btn-secondary btn-block" type="button" disabled={busy} onClick={() => begin(newCode(), true)}>
+            <button className="btn btn-secondary btn-block" type="button" disabled={busy} onClick={startNew}>
               {t.ext.startHereYouTube}
             </button>
             <p className="note">{t.ext.pageHint}</p>
@@ -288,7 +327,7 @@ function Start({ tab }: { tab: TabInfo | null }) {
 
         {mode.kind === 'page' && (
           <div className="sp-actions">
-            <button className="btn btn-primary btn-block" type="button" disabled={busy} onClick={() => begin(newCode(), true)}>
+            <button className="btn btn-primary btn-block" type="button" disabled={busy} onClick={startNew}>
               {t.ext.startHere}
             </button>
             <p className="note">{t.ext.pageHint}</p>
@@ -345,8 +384,21 @@ function PartyView({ session, current }: { session: Session; current: TabInfo | 
   const st = useLink(link)
   const snap = useSnapshot(link.party)
   const { flags } = st
-  const elsewhere = !flags.tabGone && current && current.id !== session.tabId && !PINNED
-  const url = roomUrl(WEB, session.code, { kind: 'page', url: session.url, host: session.host }, snap?.host.fp)
+  const heard = snap?.heard ?? 0
+  useEffect(() => link.markRead(heard), [heard])
+  const elsewhere = current && current.id !== session.tabId
+  const canMove = current && /^https?:/.test(current.url)
+  const url = partyLink(session, snap)
+
+  /** The tab is gone, or you'd rather watch in this one. */
+  const moveHere = async () => {
+    if (!current) return
+    await askAccess([new URL(current.url).origin])
+    const { id: tabId, windowId } = current
+    link.post({ t: 'tab', tabId, windowId, url: current.url })
+    await chrome.storage.session.set({ party: { ...session, tabId, windowId } })
+    void injectAgain(tabId)
+  }
 
   return (
     <div className="sp">
@@ -389,23 +441,42 @@ function PartyView({ session, current }: { session: Session; current: TabInfo | 
           </div>
         )}
         {snap && <DeniedToast denied={snap.denied} />}
-        {elsewhere && (
+        {snap && <AdBanner party={link.party} snap={snap} className="sp-notice sp-notice-strong" />}
+        {snap?.ads.some((a) => a.self) && snap.held && <p className="sp-notice">{t.ads.self}</p>}
+        {(snap?.status === 'offline' || snap?.status === 'blocked') && (
+          <p className="sp-notice sp-notice-strong">{snap.status === 'offline' ? t.offlineBody : t.netBlockedBody}</p>
+        )}
+        {elsewhere && !snap?.removed && (
           <div className="sp-notice">
-            <p>{t.ext.otherTab(session.host)}</p>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => {
-                chrome.tabs.update(session.tabId, { active: true })
-                chrome.windows.update(session.windowId, { focused: true })
-              }}
-            >
-              {t.ext.toTab}
-            </button>
+            <p>{flags.tabGone ? t.ext.tabGone : t.ext.otherTab(session.host)}</p>
+            <div className="sp-notice-actions">
+              {!flags.tabGone && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    chrome.tabs.update(session.tabId, { active: true })
+                    chrome.windows.update(session.windowId, { focused: true })
+                  }}
+                >
+                  {t.ext.toTab}
+                </button>
+              )}
+              {canMove && (
+                <button type="button" className="btn btn-secondary btn-sm" onClick={moveHere}>
+                  {t.ext.hereTab}
+                </button>
+              )}
+            </div>
           </div>
         )}
-        {flags.tabGone && <p className="sp-notice">{t.ext.tabGone}</p>}
-        {!flags.tabGone && !flags.hasVideo && <p className="sp-notice">{t.ext.waitingVideo}</p>}
+        {!snap?.removed && !elsewhere && (
+          <>
+            <Access session={session} flags={flags} />
+            {snap && <Away link={link} session={session} snap={snap} flags={flags} />}
+            {!flags.hasVideo && !flags.away && !flags.noAccess && <p className="sp-notice">{t.ext.waitingVideo}</p>}
+          </>
+        )}
         {flags.blocked && <p className="sp-notice sp-notice-strong">{t.ext.blocked}</p>}
         {snap && snap.members.length === 1 && snap.status !== 'connecting' && (
           <div className="sp-notice sp-invite">
@@ -423,13 +494,15 @@ function PartyView({ session, current }: { session: Session; current: TabInfo | 
               isHost={snap.host.me}
               onRename={(n) => save(KEYS.name, n)}
             />
-            <Chat party={link.party} snap={snap} />
+            <Chat party={link.party} snap={snap} draft={{ text: link.draft, save: link.saveDraft }} />
             {snap.can.react && <ReactionBar party={link.party} />}
           </>
         ) : (
           <p className="loading">{t.connecting}</p>
         )}
       </main>
+
+      <Reactions party={link.party} />
 
       <footer className="sp-foot sp-foot-party">
         <p>{t.ext.keepsRunning}</p>
@@ -452,9 +525,9 @@ function LiveBar({ party, snap }: { party: PartyLike; snap: Snapshot }) {
     const id = setInterval(() => force((n) => n + 1), 500)
     return () => clearInterval(id)
   }, [])
-  const label = snap.status === 'connecting' ? t.connecting : snap.status === 'alone' ? t.alone : t.inRoom(snap.members.length)
+  const label = statusLabel(snap)
   return (
-    <div className={`status status-${snap.status} sp-live`}>
+    <div className={`status status-${statusKind(snap)} sp-live`}>
       <span className="status-dot" aria-hidden="true" />
       <span className="status-label swap" key={label}>
         {label}

@@ -30,6 +30,8 @@ const OWN_SEEK_MS = 20_000
 const END_GAP = 0.4
 /** This long after the end (in seconds) the video is over, even if our player never got there. */
 const OVERDUE = 2
+/** So long after the page paused the video, an ad can still be the reason. */
+const AD_COMES_MS = 8000
 
 export class SyncController {
   private timer: ReturnType<typeof setInterval>
@@ -43,6 +45,12 @@ export class SyncController {
   private starting = false
   private busy = false
   private ad = false
+  /** The video was there before the ad. */
+  private started = false
+  /** The party was paused when the ad came. This was its state. */
+  private pausedAt: string | null = null
+  /** The page paused the video by itself. If an ad follows, that was no pause but the ad coming in. */
+  private roomFor: { key: string; at: number } | null = null
   /** The phone stopped the video because the page is out of sight. */
   private asleep = false
   private dead = false
@@ -85,6 +93,7 @@ export class SyncController {
             return
           }
           if (!party.pause(player.getTime())) this.revert()
+          else if (e.byPage) this.roomFor = { key: this.key(), at: this.now() }
           return
         case 'seek': {
           const own = this.ownSeek
@@ -108,6 +117,11 @@ export class SyncController {
     this.timer = setInterval(() => this.reconcile(), 1000)
   }
 
+  /** Which change the party is at. */
+  private key() {
+    return `${this.party.state.rev}|${this.party.state.by}`
+  }
+
   /** Is the party's clock running? Not while everyone waits for an ad. */
   private running() {
     return this.party.state.playing && !this.party.held
@@ -118,8 +132,14 @@ export class SyncController {
     this.ad = on
     this.ownSeek = null
     this.setBlocked(false)
+    if (on && this.roomFor?.key === this.key() && this.now() - this.roomFor.at < AD_COMES_MS) this.party.play(time ?? this.player.getTime())
+    this.roomFor = null
+    if (on) this.pausedAt = this.started && !this.party.state.playing ? this.key() : null
     this.party.setAd(on, time)
-    if (!on) this.revert()
+    if (on) return
+    // Pressing play can bring an ad first. Then the video runs, and nobody has heard of it yet.
+    if (this.pausedAt === this.key() && this.player.ready && this.player.isPlaying()) this.party.play(this.player.getTime())
+    this.revert()
   }
 
   /** Put the player back to the party state right away. */
@@ -181,6 +201,7 @@ export class SyncController {
     // A seek the viewer just made updates the party first, then we compare against that.
     p.sync?.()
     if (this.ad) return
+    this.started = true
     const s = this.party.state
     const playing = this.running()
     const key = `${s.rev}|${s.by}|${playing}`
@@ -216,6 +237,7 @@ export class SyncController {
         })
         return
       }
+      if (!this.starting && !p.isBuffering()) this.setBlocked(false)
       const now = this.now()
       const drift = Math.abs(t - want)
       if (changed && drift > 0.3) {

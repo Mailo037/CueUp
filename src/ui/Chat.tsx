@@ -107,10 +107,23 @@ const clock = (ts: number) => {
   }
 }
 
-/** `reactions` adds an emoji button next to the input (shown on phones, where the bar under the video is hidden). */
-export function Chat({ party, snap, compact, reactions }: { party: PartyLike; snap: Snapshot; compact?: boolean; reactions?: boolean }) {
+type ChatProps = {
+  party: PartyLike
+  snap: Snapshot
+  compact?: boolean
+  /** Adds an emoji button next to the input (shown on phones, where the bar under the video is hidden). */
+  reactions?: boolean
+  /** What was written before, and where to keep it. The extension has two windows for one chat. */
+  draft?: { text: string; save: (text: string) => void }
+}
+
+export function Chat({ party, snap, compact, reactions, draft }: ChatProps) {
   const { feed, selfId, members, can, policy } = snap
-  const [text, setText] = useState('')
+  const [text, write] = useState(draft?.text ?? '')
+  const setText = (v: string) => {
+    write(v)
+    draft?.save(v)
+  }
   const [tray, setTray] = useState(false)
   const [picked, setPicked] = useState<Member[]>([])
   const [query, setQuery] = useState<{ start: number; q: string } | null>(null)

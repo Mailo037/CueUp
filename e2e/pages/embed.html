@@ -1,0 +1,19 @@
+<!doctype html>
+<!-- The player comes from another website and sits in a frame. -->
+<html lang="de">
+  <meta charset="utf-8" />
+  <title>Portal</title>
+  <body style="margin: 0">
+    <h1>Portal</h1>
+    <div id="place"></div>
+    <script>
+      const src = 'http://localhost:4972/_test/player.html' + (location.search || '')
+      const load = () => {
+        document.getElementById('place').innerHTML = `<iframe src="${src}" width="920" height="520" allow="autoplay; fullscreen"></iframe>`
+      }
+      // The frame often comes only after a click.
+      if (!location.search.includes('late')) load()
+      window.load = load
+    </script>
+  </body>
+</html>

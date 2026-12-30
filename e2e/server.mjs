@@ -64,3 +64,23 @@ function handle(req, res) {
 }
 
 for (const port of [4971, 4972]) createServer(handle).listen(port)
+
+// People in a party find each other here (see src/sync/local.ts).
+const rooms = new Map()
+createServer((req, res) => {
+  res.setHeader('access-control-allow-origin', '*')
+  const all = rooms.get(req.url) ?? rooms.set(req.url, new Set()).get(req.url)
+  if (req.method === 'POST') {
+    let body = ''
+    req.on('data', (d) => (body += d))
+    req.on('end', () => {
+      for (const r of all) r.write(`data: ${body}\n\n`)
+      res.end()
+    })
+    return
+  }
+  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' })
+  res.write(': hello\n\n')
+  all.add(res)
+  req.on('close', () => all.delete(res))
+}).listen(4973)

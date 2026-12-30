@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import type { Media } from '../../src/lib/media'
 import type { PartyLike, Perm, PlaylistItem, Reaction, Snapshot } from '../../src/sync/party'
-import { NO_FLAGS, type Flags, type FromUi, type MiniMode, type Session, type ToUi } from './bridge'
+import { NO_FLAGS, type Flags, type FromUi, type MiniMode, type Session, type ToUi, type ToWorker } from './bridge'
 
 /** Looks like a Party to the UI components, but every action is sent to the offscreen document. */
 export class RemoteParty implements PartyLike {
@@ -34,7 +34,7 @@ export class RemoteParty implements PartyLike {
   getSnapshot = () => this.snap as Snapshot
   expected() {
     const s = this.snap?.state
-    return s?.playing ? this.exp + ((performance.now() - this.at) / 1000) * s.rate : this.exp
+    return s?.playing && !this.snap?.held ? this.exp + ((performance.now() - this.at) / 1000) * s.rate : this.exp
   }
   chat(text: string, men?: string[]) {
     this.post({ t: 'chat', text, men })
@@ -57,6 +57,10 @@ export class RemoteParty implements PartyLike {
   }
   playNext(): boolean {
     this.post({ t: 'pl-next' })
+    return true
+  }
+  dontWait(): boolean {
+    this.post({ t: 'go-on' })
     return true
   }
   setAllow(perm: Perm, on: boolean) {
@@ -85,7 +89,14 @@ export class RemoteParty implements PartyLike {
   }
 }
 
-export type LinkState = { ready: boolean; session: Session | null; flags: Flags; mini: MiniMode }
+export type LinkState = {
+  ready: boolean
+  session: Session | null
+  flags: Flags
+  mini: MiniMode
+  /** How many messages were read, here or in the other window. Compare with `snap.heard`. */
+  read: number
+}
 
 export async function offscreenExists(): Promise<boolean> {
   const ctx = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT] })
@@ -109,8 +120,10 @@ export async function ensureOffscreen() {
 export class Link {
   readonly party = new RemoteParty((m) => this.post(m))
   private port: chrome.runtime.Port | null = null
-  private state: LinkState = { ready: false, session: null, flags: NO_FLAGS, mini: 'bubble' }
+  private state: LinkState = { ready: false, session: null, flags: NO_FLAGS, mini: 'bubble', read: 0 }
   private subs = new Set<() => void>()
+  /** What's written but not sent. */
+  draft = ''
 
   constructor(private name: string) {}
 
@@ -151,11 +164,25 @@ export class Link {
     }
   }
 
+  saveDraft = (text: string) => {
+    this.draft = text
+    this.post({ t: 'draft', text })
+  }
+  /** Everything that has arrived so far is read. */
+  markRead(heard: number) {
+    if (heard > this.state.read) this.post({ t: 'read', n: heard })
+  }
+
   private onMessage(m: ToUi) {
     switch (m.t) {
       case 'hello':
         this.party.set(m.snap, m.exp)
-        return this.update({ ready: true, session: m.session, flags: m.flags, mini: m.mini })
+        this.draft = m.draft
+        return this.update({ ready: true, session: m.session, flags: m.flags, mini: m.mini, read: m.read })
+      case 'session':
+        return this.update({ session: m.session })
+      case 'read':
+        return this.update({ read: m.n })
       case 'snap':
         return this.party.set(m.snap, m.exp)
       case 'flags':
@@ -188,8 +215,23 @@ export function useLink(link: Link): LinkState {
   return useSyncExternalStore(link.subscribe, link.getState)
 }
 
+const worker = (m: ToWorker) => chrome.runtime.sendMessage(m).catch(() => {})
+
 /** End the party: tell the host, then let the background close it. */
 export function endParty(link: Link) {
   link.post({ t: 'leave' })
-  chrome.runtime.sendMessage({ t: 'cueup:end' }).catch(() => {})
+  void worker({ t: 'cueup:end' })
 }
+
+/** Let us into these websites. Has to be called right in a click. */
+export const askAccess = (origins: string[]) =>
+  chrome.permissions.request({ origins: [...new Set(origins)].map((o) => o + '/*') }).catch(() => false)
+
+/** Which of these websites may we not touch yet? */
+export async function lacking(origins: string[]): Promise<string[]> {
+  const has = await Promise.all(origins.map((o) => chrome.permissions.contains({ origins: [o + '/*'] }).catch(() => true)))
+  return origins.filter((_, i) => !has[i])
+}
+
+/** Put the content script into the party's tab again. */
+export const injectAgain = (tabId: number) => worker({ t: 'cueup:inject', tabId })
