@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { t } from '../copy'
-import type { PartyLike, Snapshot } from '../sync/party'
+import type { Member, PartyLike, Snapshot } from '../sync/party'
 import { usePresence } from './motion'
 
 /** Who the party is waiting for, in one sentence. Null while nobody has an ad. */
@@ -12,8 +12,8 @@ export function adText(snap: Snapshot): string | null {
 
 /**
  * Over the video while everyone waits for someone's ad. Whoever has the ad doesn't get it there:
- * it would sit on top of the ad and its skip button. Unless all have one, then nobody else is
- * left to say "don't wait".
+ * it would sit on top of the ad and its skip button. Unless nobody without an ad may say
+ * "don't wait".
  */
 export function AdBanner({
   party,
@@ -27,8 +27,10 @@ export function AdBanner({
   own?: boolean
   className?: string
 }) {
-  const all = snap.members.length > 1 && snap.ads.length >= snap.members.length
-  const text = !own && !all && snap.ads.some((a) => a.self) ? null : adText(snap)
+  const adOf = (id: string) => snap.ads.some((a) => a.id === id)
+  const may = (m: Member) => !snap.policy || m.host || (snap.policy.allow.control && !m.deny.includes('control'))
+  const upToMe = snap.can.control && snap.members.length > 1 && !snap.members.some((m) => !adOf(m.id) && may(m))
+  const text = !own && !upToMe && adOf(snap.selfId) ? null : adText(snap)
   const last = useRef(text)
   if (text) last.current = text
   const pop = usePresence(text !== null, 200)

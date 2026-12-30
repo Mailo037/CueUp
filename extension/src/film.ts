@@ -74,6 +74,8 @@ export class Film {
   private signs = { sure: false, label: false, frame: false, banner: false }
   private address = location.href
   private touchedAt = -Infinity
+  /** The film was last started, or moved to another place. */
+  private startedAt = -Infinity
 
   constructor(
     private emit: (type: FilmEvent, time: number) => void,
@@ -103,7 +105,9 @@ export class Film {
   get main() {
     const v = this.video
     if (!v || !this.ready || this.ad || (v.muted && this.length <= TRAILER_MAX)) return false
-    return area(v) > Math.min(innerWidth * innerHeight * 0.2, FILM_AREA)
+    // Previews in the tiles of a start page have no sound either, and can be as long as the film.
+    const big = innerWidth * innerHeight * 0.2
+    return area(v) > (v.muted ? big : Math.min(big, FILM_AREA))
   }
 
   /** Look again. Call it a few times a second. */
@@ -132,12 +136,16 @@ export class Film {
   }
   /** The party pauses the film. */
   rest() {
-    this.resting = true
+    // Stopped already: that was the page, perhaps for an ad.
+    if (this.video && !this.video.paused) this.resting = true
   }
 
   /** The party says how long the film is. */
   setPartyLength(n: number) {
     this.partyLength = n
+    // Far too short for what the others watch: what we took for the film is an ad before it.
+    if (this.length > 0 && this.length <= AD_MAX && n >= this.length * 2) this.length = 0
+    this.tick()
   }
 
   stop() {
@@ -188,16 +196,18 @@ export class Film {
     this.detach()
     this.video = v
     this.newAt = performance.now()
+    this.swapUntil = null
     this.hiddenSince = null
     this.swapped = true
     this.resting = false
+    const start = () => (this.startedAt = performance.now())
     const tell = (type: FilmEvent) => () => {
       if (this.quiet()) return this.changed()
       this.time = v.currentTime
       this.emit(type, v.currentTime)
     }
     const on: [string, () => void][] = [
-      ['play', () => ((this.resting = false), this.dropPause(), tell('play')())],
+      ['play', () => (start(), (this.resting = false), this.dropPause(), tell('play')())],
       ['pause', () => this.onPause(v)],
       ['seeked', tell('seek')],
       ['ratechange', tell('rate')],
@@ -205,7 +215,7 @@ export class Film {
       ['emptied', () => this.onNewSource()],
       ['loadedmetadata', () => this.tick()],
       ['durationchange', () => this.tick()],
-      ['seeking', this.changed],
+      ['seeking', () => (start(), this.changed())],
       ['waiting', () => (this.buffering = true)],
       ['playing', () => (this.buffering = false)],
       ['canplay', () => (this.buffering = false)],
@@ -239,7 +249,8 @@ export class Film {
   private onPause(v: HTMLVideoElement) {
     if (v.ended || this.newAt !== null || this.ad) return
     const at = v.currentTime
-    const byHand = this.touched()
+    // The click that started the film, or moved it, doesn't stop it as well. That is the page, for an ad.
+    const byHand = this.touched() && this.touchedAt > this.startedAt
     if (byHand) this.resting = true
     this.dropPause()
     this.pauseWait = setTimeout(
@@ -259,6 +270,8 @@ export class Film {
   private onNewSource() {
     this.dropPause()
     this.newAt = performance.now()
+    // Every clip of a break counts for itself.
+    this.swapUntil = null
     this.swapped = true
     this.buffering = false
     this.changed()
@@ -316,6 +329,11 @@ export class Film {
     const known = this.length
     const moved = now - this.leftAt < 60_000
     if (known && same(d, known, moved ? 0.2 : 2)) return true
+    // The others are in this film already, so what came before was an ad. The party knows where to go on.
+    if (!moved && this.partyLength && same(d, this.partyLength)) {
+      this.length = d
+      return true
+    }
     if (known && !moved) {
       if (known <= AD_MAX && d >= known * 2) {
         // What came before was an ad after all. The film starts now, for everyone.
@@ -347,6 +365,8 @@ export class Film {
       const over = this.length > 0 && Number.isFinite(this.length) && this.time > this.length - 10
       if (s.label || s.frame) return true
       this.swapUntil ??= over || now - this.leftAt < 60_000 ? -Infinity : now + (d + 15) * 1000
+      // Paused or loading: it still has as long to go as its clock says.
+      if (now < this.swapUntil && !v.ended) this.swapUntil = Math.max(this.swapUntil, now + (d - v.currentTime + 15) * 1000)
       if (now < this.swapUntil) return true
     } else if (loaded) this.swapUntil = null
 
@@ -354,7 +374,7 @@ export class Film {
     if (!moving && this.length) for (const x of findAll<HTMLVideoElement>('video')) if (x !== v && this.isAdNextTo(v, x)) return true
 
     // Google's ad frame on top of a film that stands still.
-    if (s.frame && moving && !short) this.frameLies = true
+    if (s.frame && moving && !v.paused && !short) this.frameLies = true
     if (s.frame && !this.frameLies && !this.resting && v.paused && !v.ended) return this.stays(now)
 
     // Only a label. Banners have one too, but then the film goes on. Some sites show an ad when you pause.

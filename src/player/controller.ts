@@ -140,8 +140,10 @@ export class SyncController {
     if (on && this.roomFor?.key === this.key() && this.now() - this.roomFor.at < AD_COMES_MS) this.party.play(time ?? this.player.getTime())
     this.roomFor = null
     if (on) this.pausedAt = this.started && !this.party.state.playing ? this.key() : null
+    // The phone stopped the ad because the page is out of sight. The others watch on.
+    if (paused && this.opts.background?.()) this.asleep = true
     // Whoever pauses during an ad wants a break. Say so first, or the others start for a moment.
-    if (paused && this.party.state.playing) this.party.pause(this.party.expected())
+    else if (paused && this.party.state.playing) this.party.pause(this.party.expected())
     this.party.setAd(on, time)
     if (on) return
     if (ran) this.party.play(this.player.getTime())

@@ -32,6 +32,10 @@ const ADDRESS_MS = 5000
 const AWAY_MS = 2500
 /** The others tell the length of their film every few seconds. */
 const UNSURE_MS = 9000
+/** Longer than this is no ad. */
+const AD_MAX = 120
+/** So long does the page have to find out that its clip is an ad. */
+const SHORT_MS = 2000
 
 let session: Session | null = null
 let party: Party | null = null
@@ -50,15 +54,21 @@ let movedAt: number | null = null
 let awayAt: number | null = null
 let liveAt: number | null = null
 let unsureAt: number | null = null
+let shortAt: number | null = null
 /** Our own video and the party's state have found each other. Until then neither touches the other. */
 let joined = false
 /** This address counts as what the party watches, because you said so or the site renamed it. */
 let accepted: { media: string; url: string } | null = null
 
+/** How long the film in the tab was when the party started to steer it. */
+let boundLength = 0
+
 const tab = new Tab(
   () => review(),
   (time, paused) => {
-    if (!ctl || !party) return
+    // What came before the film was an ad, and the party took it for the film. If we only came in
+    // with the film itself, the party knows better where it is.
+    if (!ctl || !party || Math.abs(boundLength - (tab.film?.duration ?? 0)) <= 2) return
     if (paused) party.pause(time)
     else party.play(time)
   },
@@ -121,6 +131,7 @@ function fits(url: string): boolean | null {
 function bind() {
   if (ctl || !party) return
   ctl = new SyncController(party, tab.player, { tolerance: 0.6, onBlocked: (b) => setFlags({ blocked: b }) })
+  boundLength = tab.film?.duration ?? 0
   tab.player.announce()
   if (last) last.ours = true
 }
@@ -251,6 +262,11 @@ function look() {
     const told = joined || (party.state.rev > 0 && party.state.by !== party.selfId)
     return setFlags({ away: !!tab.url && told && !last?.ours && shows(tab.url, media) === 'other' })
   }
+  // A short clip where the others watch a long film: an ad before it. The page looks again now that it knows.
+  const { duration } = party
+  const short = !tab.ad && f.duration > 0 && f.duration <= AD_MAX && duration >= f.duration * 2 && shows(tab.url, media) === 'same'
+  shortAt = short ? (shortAt ?? performance.now()) : null
+  if (shortAt !== null && performance.now() - shortAt < SHORT_MS) return unbind()
   if (!join(f, snap)) return unbind()
   const now = media ? keyOf(media) : ''
   if (last?.ours && now !== watched && fits(last.url) !== true) unbind(true)

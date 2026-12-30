@@ -19,12 +19,15 @@ export interface Policy {
   deny: Record<string, Perm[]>
   /** Banned device ids. Banned internet addresses are not in here: only the host checks them. */
   banned: string[]
+  /** Peer ids of banned people. They may still be connected, under another name and device id. */
+  out: string[]
 }
 
-export const OPEN: Pick<Policy, 'allow' | 'deny' | 'banned'> = {
+export const OPEN: Pick<Policy, 'allow' | 'deny' | 'banned' | 'out'> = {
   allow: { chat: true, control: true, seek: true, media: true, react: true },
   deny: {},
   banned: [],
+  out: [],
 }
 
 const isPerm = (v: unknown): v is Perm => typeof v === 'string' && (PERMS as readonly string[]).includes(v)
@@ -50,7 +53,7 @@ export function cleanPolicy(raw: unknown): Policy | null {
   const host = r.host.slice(0, 64)
   // CueUp 1.4 and older name only one.
   const hosts = [...new Set([host, ...ids(r.hosts, 10)])]
-  return { v: r.v as number, host, hosts, allow, deny, banned: ids(r.banned, 200) }
+  return { v: r.v as number, host, hosts, allow, deny, banned: ids(r.banned, 200), out: ids(r.out, 100) }
 }
 
 /** The text the host signs for a policy. The room is part of it, so a policy can't be reused elsewhere. */

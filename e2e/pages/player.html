@@ -59,11 +59,14 @@
     }
     const AD = 'ad.webm?' + Math.random()
     /** The ad takes the film's place in the same <video>, like on YouTube. */
-    window.adSwap = () => {
-      const at = film.currentTime
-      film.src = AD
+    window.adSwap = (clips = 1, at = film.currentTime) => {
+      film.src = AD + clips
       film.play()
       film.onended = () => {
+        if (--clips) {
+          film.src = AD + clips
+          return film.play()
+        }
         film.onended = null
         film.src = EPISODES[ep - 1]
         film.currentTime = at
@@ -81,9 +84,10 @@
       }
     }
     /** Only words tell that this is an ad. The film stands still under a picture. */
-    window.adWords = (ms = 5000) => {
+    window.adWords = (ms = 5000, html = 'Werbung · 0:05') => {
       film.pause()
-      const el = label('Werbung · 0:05')
+      const el = label('')
+      el.innerHTML = html
       setTimeout(() => {
         el.remove()
         film.play()
@@ -108,6 +112,17 @@
           el = null
         }
       }, 30)
+    }
+    /** A click starts the film, and the site makes room for an ad right away. */
+    window.adOnClick = () => {
+      player.addEventListener(
+        'click',
+        () => {
+          film.play()
+          setTimeout(() => window.adWords(6000, 'Werbung'), 400)
+        },
+        { once: true, capture: true },
+      )
     }
     /** Controls that come up while the film is paused: audio description, and a menu about ads. */
     window.controls = () => {
@@ -145,6 +160,16 @@
       } else film.src = EPISODES[ep - 1]
       film.play()
     }
+    // Subtitles are on, says the player. It sits in a wrapper of the same size.
+    if (q.has('captions')) {
+      const wrap = document.createElement('div')
+      wrap.style.cssText = 'width: 900px; height: 506px'
+      player.replaceWith(wrap)
+      wrap.append(player)
+      player.classList.add('captions-enabled')
+    }
+    // An ad is loaded before the film.
+    if (q.has('first')) window.adSwap(1, 0)
     if (q.has('preroll')) {
       film.addEventListener('play', () => window.adSwap(), { once: true })
     }

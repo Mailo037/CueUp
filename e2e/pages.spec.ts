@@ -48,15 +48,17 @@ test('says when it has no access, to a frame or to the page (23, 26)', async ({ 
   await expect(tom.panel.getByRole('button', { name: 'Zugriff erlauben' })).toHaveCount(0)
 })
 
-test('a start page with a trailer is not the next episode (7)', async ({ lena, tom }) => {
-  await meet(lena, tom)
-  await lena.press('play')
-  await playing(tom)
-  await lena.page.goto(SITE + 'start.html')
-  await tom.page.waitForTimeout(4000)
-  await expect(tom.panel.getByText('etwas anderes')).toHaveCount(0)
-  expect((await tom.film()).paused).toBe(false)
-})
+for (const what of ['start.html', 'start.html?tile'])
+  test(`a start page with a trailer is not the next episode (7): ${what}`, async ({ lena, tom }) => {
+    await meet(lena, tom)
+    await lena.page.setViewportSize({ width: 1920, height: 950 })
+    await lena.press('play')
+    await playing(tom)
+    await lena.page.goto(SITE + what)
+    await tom.page.waitForTimeout(4000)
+    await expect(tom.panel.getByText('etwas anderes')).toHaveCount(0)
+    expect((await tom.film()).paused).toBe(false)
+  })
 
 test('leaves your video alone while the party watches something else (21)', async ({ lena, context }) => {
   await offline(context)
@@ -134,7 +136,7 @@ test('the page keeps its own address behind the # (24, 41)', async ({ lena, tom 
   const link = new URL((await lena.panel.locator('.sp-link').textContent())!)
   const host = link.searchParams.get('h')
   expect(host).toBeTruthy()
-  await tom.go(`router.html#/film/2&cueup=${code}.${host}`)
+  await tom.go(`router.html#/film/2?cueup=${code}.${host}`)
   await expect.poll(async () => (await tom.film()).src).toBe('episode2.webm')
   await tom.panel.getByRole('button', { name: `Party ${code} beitreten` }).click()
   await expect(tom.panel.locator('.people-list')).toContainText('Lena')

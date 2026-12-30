@@ -29,6 +29,7 @@ export async function hostIdentity(code: string): Promise<HostIdentity | null> {
       policy: s.policy ?? null,
       // CueUp 1.4 and older kept the addresses inside the rules.
       bannedIp: s.bannedIp ?? (s.policy as { bannedIp?: string[] } | undefined)?.bannedIp ?? [],
+      stored: () => (JSON.parse(load(KEYS.host(code)) ?? '{}') as Partial<Stored>).bannedIp ?? [],
       save: (policy, bannedIp) => save(KEYS.host(code), JSON.stringify({ pub: s.pub, priv: s.priv, policy, bannedIp } satisfies Stored)),
     }
   } catch {

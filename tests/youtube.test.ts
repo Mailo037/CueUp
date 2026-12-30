@@ -35,7 +35,9 @@ class FakeYouTube {
     this.since = performance.now()
   }
   getCurrentTime = () => (this.state === PLAYING && !this.ad ? this.at + (performance.now() - this.since) / 1000 : this.at)
-  getDuration = () => this.ad || 212
+  /** Something live gets longer all the time, whatever the player does. */
+  static live = false
+  getDuration = () => this.ad || (FakeYouTube.live ? 3600 + performance.now() / 1000 : 212)
   getPlaybackRate = () => 1
   setPlaybackRate() {}
   playVideo = () => this.set(PLAYING)
@@ -63,6 +65,7 @@ const ctls: SyncController[] = []
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'Date'] })
   FakeYouTube.all = []
+  FakeYouTube.live = false
   vi.stubGlobal('window', { YT: { Player: FakeYouTube } })
   vi.stubGlobal('document', { createElement: () => ({}) })
   s = new Stage()
@@ -105,6 +108,23 @@ describe('Jumps', () => {
     expect(A.heard.filter((e) => e.type === 'seek')).toEqual([])
     expect(events(a)).toEqual(['play', 'seek'])
   })
+})
+
+it('A live stream is not over after a pause', async () => {
+  FakeYouTube.live = true
+  const { a, b, A, B } = await two()
+  a.play(3590)
+  await wait(8000)
+  A.player.pauseVideo()
+  await wait(60_000)
+  expect([a.state.playing, b.state.playing]).toEqual([false, false])
+  // Back to live.
+  A.player.seekTo(3650)
+  A.player.playVideo()
+  await wait(8000)
+  expect([a.state.playing, b.state.playing]).toEqual([true, true])
+  expect([A.player.state, B.player.state]).toEqual([PLAYING, PLAYING])
+  expect(B.player.getCurrentTime()).toBeGreaterThan(3655)
 })
 
 describe('An ad on YouTube', () => {

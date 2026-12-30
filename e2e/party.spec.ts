@@ -131,5 +131,5 @@ test('page links ask first, channel links say what is missing (18)', async ({ co
   await submit.click()
   await expect(lena.locator('.empty-title')).toContainText('mediathek.example')
   const href = await lena.locator('.empty-actions a').first().getAttribute('href')
-  expect(href).toMatch(new RegExp(`^https://mediathek\\.example/film/12#/start&cueup=${code}\\.[\\w-]{8,24}$`))
+  expect(href).toMatch(new RegExp(`^https://mediathek\\.example/film/12#/start\\?cueup=${code}\\.[\\w-]{8,24}$`))
 })

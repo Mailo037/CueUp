@@ -147,6 +147,8 @@ export interface HostIdentity {
   /** Banned internet addresses, hashed. They never leave this browser. */
   bannedIp?: string[]
   save?: (p: Policy, bannedIp: string[]) => void
+  /** The stored addresses. Another tab of the host may have changed them. */
+  stored?: () => string[]
 }
 
 /** Which host to trust: the key id from the party link, and a place to remember it. */
@@ -172,6 +174,8 @@ const FRESH_MS = 15_000
 const HOST_FRESH_MS = 60_000
 /** When whoever is in charge doesn't start the next video, the next in line does. */
 const ADVANCE_MS = 3000
+/** So long after the end (in seconds) the video is over, even without a player here. */
+const OVERDUE = 3
 /** Someone in an ad reports back with every tick. No word for this long: go on. */
 const AD_TIMEOUT_MS = 15_000
 /** No ad break is this long. Then our own detection must be wrong. */
@@ -279,6 +283,8 @@ export class Party {
 
   /** How long the current video is, as far as anyone knows. */
   private dur = 0
+  /** How often it got longer. Something live does that all the time, and has no end. */
+  private grown = 0
   private ads = new Map<string, { at: number; since: number; skip: boolean }>()
   private quiet = new Map<string, number>()
   private advance: ReturnType<typeof setTimeout> | null = null
@@ -348,7 +354,7 @@ export class Party {
       })
       const last = ident.policy ? cleanPolicy(ident.policy) : null
       this.lastV = last?.v ?? 0
-      this.publish(() => (last ? { allow: last.allow, deny: last.deny, banned: last.banned } : {}))
+      this.publish(() => (last ? { allow: last.allow, deny: last.deny, banned: last.banned, out: last.out } : {}))
     }
 
     this.files = new FileShare(this.t, {
@@ -488,7 +494,7 @@ export class Party {
 
   /** CueUp 1.4 and older don't know about ads and went on. One of us brings them back to where we are. */
   private fetchOld() {
-    if (this.held || !this.st.playing || ![...this.members.values()].some((m) => m.v < VERSION)) return
+    if (this.unsure !== null || this.held || !this.st.playing || ![...this.members.values()].some((m) => m.v < VERSION)) return
     if (!this.can(this.selfId, 'control')) return
     for (const [id, m] of this.members) if (id < this.selfId && m.v >= VERSION && this.can(id, 'control')) return
     this.commit({ playing: true, position: this.expected() }, 'play')
@@ -496,7 +502,9 @@ export class Party {
 
   /** The player knows how long the video is. */
   noteDuration(d: number) {
-    if (d > this.dur && d < 1e7) this.dur = d
+    if (d <= this.dur || d >= 1e7) return
+    if (this.dur) this.grown++
+    this.dur = d
   }
 
   /**
@@ -592,7 +600,12 @@ export class Party {
     this.st = { ...this.st, playing: false, position: at }
     this.anchor = this.now()
     this.rebuild()
-    if (turn < 0) return
+    if (turn < 0) {
+      // Not ours to change. Whoever may do it needs the length, in case the video doesn't run there.
+      this.noteDuration(at)
+      if (this.nextPlaylistItem()) this.cast(this.clock())
+      return
+    }
     // Someone else is first in line. If nothing happens (their player can't play it), it's our turn.
     const { rev, by } = this.st
     if (this.advance) clearTimeout(this.advance)
@@ -666,7 +679,7 @@ export class Party {
 
   unbanAll() {
     this.bannedIp = []
-    this.publish(() => ({ banned: [] }))
+    this.publish(() => ({ banned: [], out: [] }))
   }
 
   leave() {
@@ -708,6 +721,7 @@ export class Party {
   private become(st: PlayState) {
     if (!sameMedia(st.media, this.st.media)) {
       this.dur = 0
+      this.grown = 0
       this.ads.clear()
     }
     this.st = st
@@ -808,18 +822,40 @@ export class Party {
         if (prev.allow[perm] !== p.allow[perm]) this.logEvent(p.host, `${perm}-${p.allow[perm] ? 'on' : 'off'}`, this.expected())
       }
     }
-    if (!this.ident && p.banned.includes(this.dev)) return this.remove('banned')
+    if (!this.ident && (p.banned.includes(this.dev) || p.out.includes(this.selfId))) return this.remove('banned')
     for (const [id, m] of this.members) if (m.dev && m.dev !== this.dev && p.banned.includes(m.dev)) this.dropPeer(id)
+    for (const id of p.out)
+      if (id !== this.selfId && !this.blocked.has(id)) {
+        if (this.members.has(id)) this.dropPeer(id)
+        else this.blocked.add(id)
+      }
     // Now we know who the host is. What they told us before that counted like anyone's word.
-    if (!this.ident)
-      for (const id of p.hosts) if (this.members.has(id) && !prev?.hosts.includes(id)) this.t.send({ t: 'ask' } satisfies Wire, id)
+    if (!this.ident) for (const id of p.hosts) if (this.members.has(id) && !prev?.hosts.includes(id)) this.meetHost(id)
     this.rebuild()
+  }
+
+  /** CueUp 1.4 doesn't answer questions. With such a host, the room still has to tell. */
+  private hostHere(): boolean {
+    return [...this.members].some(([id, m]) => m.v >= VERSION && this.isHost(id))
+  }
+
+  /** The host is here, so chat and playlist come from them and not from hearsay. */
+  private meetHost(id: string) {
+    if ((this.members.get(id)?.v ?? 0) < VERSION) return
+    if (this.fresh()) {
+      this.pl.restart(this.selfId)
+      this.plRev = this.pl.size ? 1 : 0
+      this.plBy = ''
+      this.feed = this.feed.filter((f) => f.type !== 'chat' || f.from === this.selfId || !this.feedIds.delete(f.id))
+    }
+    this.t.send({ t: 'ask' } satisfies Wire, id)
   }
 
   /** Host: tell everyone (and the person) that they are out. Signed, so nobody else can do it. */
   private sendKick(peer: string, ban: boolean) {
     const ident = this.ident
     if (!ident) return
+    if (ban) this.publish((p) => (p.out.includes(peer) ? {} : { out: [...p.out, peer].slice(-100) }))
     const ts = Date.now()
     void sign(ident.priv, kickData(this.room, peer, ban, ts)).then((sig) => {
       if (this.closed) return
@@ -954,14 +990,16 @@ export class Party {
     this.sendPlaylist(id)
     this.files.greet(id)
     if (this.ads.get(this.selfId)?.skip === false) this.castAd(true, id)
-    if (this.isLeader(id)) {
-      const items = this.feed
-        .filter((f): f is Extract<FeedItem, { type: 'chat' }> => f.type === 'chat')
-        .slice(-40)
-        .map(({ id, from, name, color, text, ts, mentions }) => ({ id, from, name, color, text, ts, mentions }))
-      if (items.length) this.t.send({ t: 'hist', items } satisfies Wire, id)
-    }
+    if (this.ident || this.isLeader(id)) this.sendHistory(id)
     this.measure(id)
+  }
+
+  private sendHistory(to: string) {
+    const items = this.feed
+      .filter((f): f is Extract<FeedItem, { type: 'chat' }> => f.type === 'chat')
+      .slice(-40)
+      .map(({ id, from, name, color, text, ts, mentions }) => ({ id, from, name, color, text, ts, mentions }))
+    if (items.length) this.t.send({ t: 'hist', items } satisfies Wire, to)
   }
 
   private onLeave(id: string) {
@@ -1008,6 +1046,7 @@ export class Party {
         // Whoever has been the host here for a while has the last word.
         this.sendState(from, !!this.ident && !this.fresh())
         this.sendPlaylist(from)
+        if (this.ident) this.sendHistory(from)
         return
       case 'ad':
         return this.onAd(msg, from)
@@ -1077,6 +1116,7 @@ export class Party {
       // Don't list everyone who was already here when we arrived.
       if (this.settled) this.logEvent(from, 'joined', this.expected())
       this.checkAddress(from)
+      if (!this.ident && this.isHost(from)) this.meetHost(from)
       this.greet(from)
     }
     this.setStatus()
@@ -1104,6 +1144,7 @@ export class Party {
       if (this.ident) {
         if (p.v <= Math.max(this.lastV, this.policy?.v ?? 0)) return
         this.acceptPolicy(p, { key, pj, sig })
+        this.bannedIp = ids(this.ident.stored?.() ?? this.bannedIp, 200)
         this.ident.save?.(p, this.bannedIp)
         if (!p.hosts.includes(this.selfId)) this.publish(() => ({}))
         return
@@ -1168,7 +1209,7 @@ export class Party {
     // Only our clock is wrong. Nobody changed anything.
     const known = this.unsure !== null && !act && rev === this.st.rev && by === this.st.by
     let take: boolean
-    if (overruled) take = lin !== this.lin || rev !== this.st.rev || by !== this.st.by
+    if (overruled) take = known || lin !== this.lin || rev !== this.st.rev || by !== this.st.by
     else if (lin && lin !== this.lin) {
       if (theirs !== ours) take = theirs > ours
       else take = age > mine.age || (age === mine.age && lin > mine.lin)
@@ -1181,7 +1222,8 @@ export class Party {
       }
     } else if (!act && met && lin && mine.solo !== (msg.solo === true) && !(mine.alone && msg.alone === true)) {
       take = mine.solo
-    } else if (known) {
+    } else if (known || (!act && met && lin && mine.alone && msg.alone === false && rev === this.st.rev && by === this.st.by)) {
+      // Nobody changed anything, but the others stayed together and may have waited for an ad.
       take = true
     } else take = this.wins(rev, by)
     if (!take) return
@@ -1192,7 +1234,9 @@ export class Party {
     }
 
     // Play and pause don't bring a jump along from someone who may not jump.
-    if (need === 'control' && (act || !fresh) && this.jumps(position, rate) && !this.may(from, 'seek')) {
+    // Coming back from being alone, or with a wrong clock, it is us who are somewhere else.
+    const back = this.unsure !== null || (!act && this.now() - this.linkAt < FRESH_MS)
+    if (need === 'control' && !back && this.jumps(position, rate) && !this.may(from, 'seek')) {
       position = this.expected()
       rate = this.st.rate
     }
@@ -1201,8 +1245,11 @@ export class Party {
     this.become({ media, playing, position, rate, rev, by, queueId })
     this.anchor = this.now() - this.latency(from)
     this.noteDuration(num(msg.dur, 0) ?? 0)
-    this.unsure = null
-    if (!act) this.solo = false
+    // An action may be from before we slept. Only an answer tells the time.
+    if (!act) {
+      this.unsure = null
+      this.solo = false
+    }
     if (lin && moved) {
       this.lin = lin
       this.born = this.now() - age
@@ -1244,7 +1291,7 @@ export class Party {
 
   private onHistory(msg: Record<string, unknown>, from: string) {
     // Only for newcomers. Later on it would be a way to put words into someone's mouth.
-    if (!Array.isArray(msg.items) || !(this.fresh() || this.isHost(from))) return
+    if (!Array.isArray(msg.items) || !(this.isHost(from) || (this.fresh() && !this.hostHere()))) return
     for (const it of msg.items.slice(-50)) {
       if (!it || typeof it !== 'object') continue
       const text = typeof it.text === 'string' ? it.text.trim().slice(0, MAX_CHAT) : ''
@@ -1277,7 +1324,7 @@ export class Party {
     if (list.old && !newer) return
     const theirs = list.old ? this.pl.fromOld(list.items, act === 'pl-del') : list
     const change = this.pl.diff(theirs)
-    if ((change || act) && !this.may(from, 'media') && (act || !fresh)) return
+    if ((change || act) && !this.may(from, 'media') && (act || !fresh || this.hostHere())) return
     if (change) this.pl.merge(theirs)
     if (newer) {
       this.plRev = rev
@@ -1375,8 +1422,23 @@ export class Party {
     }
   }
 
+  private clock() {
+    return {
+      t: 'tk',
+      rev: this.st.rev,
+      by: this.st.by,
+      position: this.expected(),
+      lin: this.lin,
+      pr: this.plRev,
+      dur: this.dur,
+    } satisfies Wire
+  }
+
   private tick() {
     this.checkClock()
+    // Our own player can't tell us that the video is over: it doesn't run here, or the phone is asleep.
+    const over = this.dur > 0 && this.grown < 3 && this.expected() > this.dur + OVERDUE
+    if (over && this.unsure === null && this.nextPlaylistItem() && this.turn() === 0) this.ended(this.dur)
     const now = this.now()
     // Nobody answered, so nobody knows better.
     if (this.unsure !== null && this.members.size && now - Math.max(this.unsure, this.linkAt) > 10_000) this.unsure = null
@@ -1390,15 +1452,7 @@ export class Party {
     if (!this.st.media || !this.members.size || this.unsure !== null || !this.isKeeper()) return
     // While paused, now and then is enough: it only shows whether everyone got the last change.
     if ((!this.st.playing || this.held) && this.beat % 4) return
-    const tk = {
-      t: 'tk',
-      rev: this.st.rev,
-      by: this.st.by,
-      position: this.expected(),
-      lin: this.lin,
-      pr: this.plRev,
-      dur: this.dur,
-    } satisfies Wire
+    const tk = this.clock()
     // Older versions play on during an ad. A clock that stands still would throw them back every time.
     for (const [id, m] of this.members) if (!this.held || m.v >= VERSION) this.t.send(tk, id)
   }

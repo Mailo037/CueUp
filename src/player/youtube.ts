@@ -184,7 +184,8 @@ export class YouTubeAdapter implements PlayerAdapter {
   }
   /** 0 until the video runs. Before that it could be the length of an ad. */
   getDuration() {
-    return this.full
+    // Something live gets longer all the time, also while it is paused.
+    return this.full && !this.ad ? Math.max(this.full, this.p?.getDuration?.() ?? 0) : this.full
   }
   isPlaying() {
     // While a pause is still being confirmed, keep treating the player as playing.

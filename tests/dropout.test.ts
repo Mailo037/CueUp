@@ -109,7 +109,121 @@ it('takes the time from the guests after sleep, even if they may not jump', asyn
   for (const p of [host, anna, ben]) expect(p.expected()).toBeCloseTo(1224, 0)
 })
 
+describe('When guests may not jump', () => {
+  const start = async () => {
+    const host = s.add('host', { media: yt, started: true, host: await owner() })
+    await settle()
+    const [tom, anna] = [s.add('tom'), s.add('anna')]
+    await settle()
+    host.setAllow('seek', false)
+    host.play(0)
+    await settle()
+    await pass(600)
+    return { host, tom, anna }
+  }
+  const cut = () => ['tom', 'anna'].forEach((id) => s.net.cut('host', id))
+  const join = async () => {
+    for (const id of ['tom', 'anna']) s.net.join('host', id)
+    await settle()
+    await pass(16)
+  }
+
+  it('the host still ends up where the guests paused meanwhile', async () => {
+    const { host, tom, anna } = await start()
+    cut()
+    await pass(4)
+    tom.pause(tom.expected())
+    await flush()
+    await pass(36)
+    await join()
+    for (const p of [host, tom, anna]) {
+      expect(p.state.playing).toBe(false)
+      expect(p.expected()).toBeCloseTo(604, 0)
+    }
+  })
+
+  it('a play during the dropout is not undone either', async () => {
+    const { host, tom, anna } = await start()
+    host.pause(600)
+    await settle()
+    cut()
+    tom.play(600)
+    await flush()
+    await pass(40)
+    await join()
+    for (const p of [host, tom, anna]) {
+      expect(p.state.playing).toBe(true)
+      expect(p.expected()).toBeCloseTo(656, 0)
+    }
+  })
+
+  it('a host who was alone after a reload joins the guests, not the other way round', async () => {
+    const id = await owner()
+    const host = s.add('host', { media: yt, started: true, host: id })
+    await settle()
+    const [tom, anna] = [s.add('tom'), s.add('anna')]
+    await settle()
+    host.setAllow('seek', false)
+    host.play(0)
+    await settle()
+    await pass(300)
+    host.leave()
+    for (const g of ['tom', 'anna']) s.net.cut('back', g)
+    const back = s.add('back', { media: yt, started: true, host: id })
+    await pass(72)
+    for (const g of ['tom', 'anna']) s.net.join('back', g)
+    await settle()
+    await pass(16)
+    for (const p of [back, tom, anna]) expect(p.expected()).toBeCloseTo(388, 0)
+  })
+})
+
+it('waiting for an ad together: whoever was offline meanwhile does not pull the others ahead', async () => {
+  const [a, b, c] = ['a', 'b', 'c'].map((id) => s.add(id, id === 'a' ? { media: page, started: true } : {}))
+  await flush()
+  a.play(0)
+  await flush()
+  await pass(300)
+  b.setAd(true)
+  await flush()
+  const on = async (seconds: number) => {
+    for (let i = 0; i < seconds; i += 4) {
+      b.setAd(true)
+      await pass(4)
+    }
+  }
+  for (const id of ['b', 'c']) s.net.cut('a', id)
+  await on(40)
+  for (const id of ['c', 'b']) s.net.join('a', id)
+  await flush()
+  await on(8)
+  b.setAd(false)
+  await flush()
+  await pass(20)
+  for (const p of [a, b, c]) expect(p.expected()).toBeCloseTo(320, 0)
+})
+
 describe('Falling silent during the own ad', () => {
+  it('works with the host as the only company, too', async () => {
+    const host = s.add('z', { media: page, started: true, host: await owner() })
+    await settle()
+    const guest = s.add('a')
+    await settle()
+    host.play(0)
+    await flush()
+    await pass(300)
+    guest.setAd(true)
+    await flush()
+    await pass(60, host)
+    guest.setAd(true)
+    s.tick(guest)
+    await settle()
+    guest.setAd(false)
+    await settle()
+    await pass(16)
+    for (const p of [host, guest]) expect(p.expected()).toBeGreaterThan(355)
+  })
+
   it.each(['a', 'z'])('%s comes back to the others, not the other way round', async (id) => {
     const [b, c] = [s.add('b', { media: page, started: true }), s.add('c')]
     const x = s.add(id)
@@ -218,6 +332,25 @@ describe('With CueUp 1.4', () => {
     o.hi()
     await flush()
     expect(a.files.source(film).state).toBe('ready')
+  })
+
+  it('does not make someone who fell silent in their ad pull everyone back', async () => {
+    const [b, c] = [s.add('b', { media: page, started: true }), s.add('c')]
+    const a = s.add('a')
+    const o = await old('old')
+    o.hi()
+    await flush()
+    b.play(0)
+    await flush()
+    await pass(300)
+    a.setAd(true)
+    await flush()
+    await pass(60, b, c)
+    // The ad is over by the time the page wakes up.
+    a.setAd(false)
+    await flush()
+    await pass(12)
+    for (const p of [a, b, c]) expect(p.expected()).toBeGreaterThan(350)
   })
 
   it('gets no standing clock during an ad, and one of us brings it back after any end', async () => {

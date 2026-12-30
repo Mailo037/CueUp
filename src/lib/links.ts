@@ -61,11 +61,13 @@ export type Join = { code: string; fp: string | null }
 export function pageJoinUrl(pageUrl: string, code: string, fp?: string | null): string {
   const u = new URL(withoutJoin(pageUrl))
   const own = u.hash.replace(/^#/, '')
-  u.hash = `${own ? own + '&' : ''}cueup=${code}${fp ? '.' + fp : ''}`
+  // Behind a route like "#/film/42" it has to be a query, or the site takes it for a part of the route.
+  const sep = !own ? '' : /^!?\//.test(own) && !own.includes('?') ? '?' : '&'
+  u.hash = `${own}${sep}cueup=${code}${fp ? '.' + fp : ''}`
   return u.href
 }
 
-const JOIN = /[#&]cueup=([A-Za-z0-9]{6})(?:\.([A-Za-z0-9_-]{8,24}))?(?=&|$)/
+const JOIN = /[#&?]cueup=([A-Za-z0-9]{6})(?:\.([A-Za-z0-9_-]{8,24}))?(?=&|$)/
 
 /** The party a page link carries. */
 export function joinFromPage(url: string): Join | null {
@@ -79,8 +81,10 @@ export function joinFromPage(url: string): Join | null {
 export function withoutJoin(url: string): string {
   const at = url.indexOf('#')
   if (at < 0) return url
-  const hash = url.slice(at).replace(JOIN, (all) => (all[0] === '#' ? '#' : ''))
-  return url.slice(0, at) + (hash === '#' ? '' : hash.replace(/^#&/, '#'))
+  const hash = url.slice(at)
+  const own = hash.replace(JOIN, (all) => (all[0] === '&' ? '' : all[0]))
+  if (own === hash) return url
+  return url.slice(0, at) + own.replace(/([#?])&/, '$1').replace(/[#?]$/, '')
 }
 
 /** The party in something pasted: a code, a party link, or a page link. */

@@ -8,7 +8,14 @@ const PIECE = 512 * 1024
 const READ_TIMEOUT = 90000
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icons/icon-192.png'])))
+  e.waitUntil(
+    caches.open(CACHE).then(async (c) => {
+      await c.addAll(['/', '/manifest.webmanifest', '/icons/icon-192.png'])
+      // The page is nothing without its script and style, and those were loaded before we were here.
+      const html = await (await c.match('/')).text()
+      await c.addAll([...new Set([...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]))])
+    }),
+  )
   self.skipWaiting()
 })
 

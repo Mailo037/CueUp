@@ -85,7 +85,7 @@ Jedes Gerät bekommt eine feste **ID aus 8 Zeichen**. Gesperrt wird diese ID, ni
 
 So funktioniert das ohne eigenen Server: Beim Start bekommt der Host einen geheimen Schlüssel, der nur in seinem Browser liegt. Regeln und Sperren unterschreibt er damit. Alle anderen Geräte prüfen die Unterschrift und halten sich daran, auch wenn der Host gerade nicht da ist. Der Party-Link enthält eine kurze Kennung des Schlüssels (`h=`), damit niemand anders sich als Host ausgeben kann.
 
-Grenzen: Wer seine Browserdaten löscht oder ein anderes Gerät und Netz nimmt, kann nach einer Sperre wiederkommen. Ein absichtlich veränderter Browser kann sich selbst Rechte geben, aber alle anderen ignorieren dann, was er schickt. Gesperrte bekommen auch nichts mehr geschickt.
+Grenzen: Wer seine Browserdaten löscht oder ein anderes Gerät und Netz nimmt, kann nach einer Sperre wiederkommen. Ein absichtlich veränderter Browser kann sich selbst Rechte geben, aber alle anderen ignorieren dann, was er schickt. Gesperrte bekommen auch nichts mehr geschickt. Ist der Host gerade nicht da, müssen Neue dem glauben, was die anderen über Chat und Playlist sagen.
 
 Außerdem:
 - **Code verbergen:** Der Party-Code oben ist verschwommen, bis man draufklickt.

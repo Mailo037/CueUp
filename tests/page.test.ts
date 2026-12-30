@@ -9,6 +9,7 @@ describe('The same page or another one', () => {
     ['https://site.com/watch?id=12', 'https://site.com/watch?id=12#comments'],
     ['https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=abc&index=2', 'https://youtu.be/dQw4w9WgXcQ?t=20'],
     ['https://site.com/#/film/3', 'https://site.com/#/film/3&cueup=K7QX4M'],
+    ['https://site.com/#/film/3', 'https://site.com/#/film/3?cueup=K7QX4M'],
   ])('%s is %s', (a, b) => {
     expect(compare(a, b)).toBe('same')
     expect(compare(b, a)).toBe('same')

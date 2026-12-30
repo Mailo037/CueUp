@@ -85,3 +85,76 @@ test('a small teaser does not hide that the real player is out of reach (23)', a
   await tom.page.goto(SITE + 'embed.html?teaser&from=127.0.0.1:4972')
   await expect(tom.panel.getByText('Das Video kommt von 127.0.0.1.')).toBeVisible()
 })
+
+test('several clips in a row, and nothing says that they are ads (6)', async ({ lena, tom }) => {
+  await meet(lena, tom)
+  await lena.jump(30)
+  await lena.press('play')
+  await playing(tom)
+  await together(lena, tom)
+  await lena.page.waitForTimeout(1500)
+  // 24 seconds. The party doesn't take one of the clips for the film.
+  await lena.call('adSwap', 4)
+  await paused(tom)
+  const { time } = await tom.film()
+  for (let i = 0; i < 10; i++) {
+    await tom.page.waitForTimeout(2000)
+    const now = await tom.film()
+    expect(now.paused).toBe(true)
+    expect(Math.abs(now.time - time)).toBeLessThan(1)
+  }
+  await expect.poll(async () => (await tom.film()).paused, { timeout: 20_000 }).toBe(false)
+  await together(lena, tom)
+  expect((await tom.film()).time).toBeGreaterThan(time - 1)
+})
+
+// Tom's address may be a little different. Then nobody knows about the ad, but nobody jumps either.
+for (const his of ['player.html?first', 'player.html'])
+  test(`an ad before the film does not throw the others back, when joining or reloading (6): ${his}`, async ({ lena, tom }) => {
+    await tom.go(his)
+    await expect.poll(async () => (await tom.film()).src, { timeout: 15_000 }).toBe('film.webm')
+    await tom.press('pause')
+    await tom.jump(40)
+    const code = await tom.start()
+    await tom.press('play')
+    await expect.poll(async () => (await tom.film()).time).toBeGreaterThan(41)
+    const back = async () => {
+      await expect.poll(async () => (await lena.film()).src, { timeout: 15_000 }).toBe('film.webm')
+      await playing(tom)
+      await together(lena, tom)
+      expect((await tom.film()).time).toBeGreaterThan(40)
+    }
+    await lena.go('player.html?first')
+    await lena.join(code)
+    if (his.endsWith('first')) await expect(waiting(tom)).toBeVisible()
+    await back()
+    await lena.page.reload()
+    await back()
+  })
+
+test('a click on play brings an ad first, marked with one word (6)', async ({ lena, tom }) => {
+  await meet(lena, tom)
+  await lena.call('adOnClick')
+  await lena.page.mouse.click(400, 200)
+  await expect(waiting(tom)).toBeVisible()
+  await paused(tom)
+  await expect(waiting(tom)).toHaveCount(0, { timeout: 15_000 })
+  await playing(tom)
+  await together(lena, tom)
+})
+
+for (const [name, html] of [
+  ['with subtitles on', 'Werbung · 0:05'],
+  ['in two pieces', '<span>AD</span> <span>1 of 2</span>'],
+])
+  test(`an ad in a player ${name} (6)`, async ({ lena, tom }) => {
+    await meet(lena, tom, 'player.html?captions')
+    await lena.press('play')
+    await playing(tom)
+    await lena.page.waitForTimeout(1500)
+    await lena.call('adWords', 5000, html)
+    await expect(waiting(tom)).toBeVisible()
+    await paused(tom)
+    await playing(tom)
+    await together(lena, tom)
+  })

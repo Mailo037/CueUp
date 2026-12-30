@@ -112,6 +112,13 @@ export class Playlist {
     }
   }
 
+  /** Forget what others told us. Our own entries stay. */
+  restart(self: string) {
+    for (const [id, x] of this.byId) if (x.addedBy !== self) this.byId.delete(id)
+    this.gone.clear()
+    this.sort()
+  }
+
   private bury(ids: string[]) {
     for (const id of ids) this.gone.add(id)
     for (const id of this.gone) {

@@ -153,6 +153,18 @@ test('a file that does not arrive is not called a wrong format (11)', async ({ c
   await expect(tom.locator('.screen-error button')).toHaveCount(0)
 })
 
+test('starts without internet after the first visit (32)', async ({ context }) => {
+  const lena = await person(context, 'Lena')
+  await lena.goto('/')
+  await lena.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise((r) => setTimeout(r, 500))))
+  // The browser's own memory doesn't count, only what we keep.
+  const cdp = await context.newCDPSession(lena)
+  await cdp.send('Network.clearBrowserCache')
+  await context.setOffline(true)
+  await lena.reload()
+  await expect(lena.getByRole('heading', { level: 1 })).toBeVisible()
+})
+
 test('an error page is never kept for later (32)', async ({ context }) => {
   const lena = await person(context, 'Lena')
   await lena.goto('/')

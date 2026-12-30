@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SyncController, type ControllerOptions } from '../src/player/controller'
 import type { Party } from '../src/sync/party'
-import { FakePlayer, Stage, flush, yt, yt2 } from './net'
+import { newKeyPair } from '../src/sync/sign'
+import { FakePlayer, Stage, flush, settle, yt, yt2 } from './net'
 
 let s: Stage
 const ctls: SyncController[] = []
@@ -82,7 +83,86 @@ describe('The end of a video', () => {
   })
 })
 
+describe('Only the host may change the video, and it does not run there', () => {
+  it.each(['host', 'aaa'])('the playlist goes on anyway (%s)', async (id) => {
+    const k = await newKeyPair()
+    const host = s.add(id, { media: yt, started: true, host: { pub: k.pub, priv: k.priv } })
+    await settle()
+    const guest = s.add('guest')
+    await settle()
+    host.addToPlaylist(yt2)
+    host.setAllow('media', false)
+    host.play(0)
+    await settle()
+    const [hp, gp] = [new FakePlayer(() => s.clock, 0), new FakePlayer(() => s.clock, 60)]
+    hp.ready = false
+    const [c, d] = [control(host, hp), control(guest, gp)]
+    const run = async (seconds: number) => {
+      for (let i = 0; i < seconds; i++) {
+        s.clock += 1000
+        if (i % 4 === 0) s.tick()
+        c.reconcile()
+        d.reconcile()
+        await flush(0)
+      }
+    }
+    await run(60)
+    if (!gp.paused) gp.finish()
+    await flush()
+    await run(12)
+    expect(guest.state.media).toEqual(yt2)
+    expect(host.state.media).toEqual(yt2)
+    expect(host.state.playing).toBe(true)
+  })
+
+  it('but a live stream is never over', async () => {
+    const a = s.add('a', { media: yt, started: true })
+    a.addToPlaylist(yt2)
+    a.play(3600)
+    for (let i = 0; i < 10; i++) {
+      s.clock += 1000
+      a.noteDuration(3600 + i)
+    }
+    // The phone goes to sleep: nobody tells how long it is by now.
+    for (let i = 0; i < 20; i++) {
+      s.clock += 4000
+      s.tick()
+    }
+    expect(a.state.media).toEqual(yt)
+    expect(a.state.playing).toBe(true)
+  })
+})
+
 describe('A phone that puts the page to sleep', () => {
+  it('during an ad stops the ad, and not the others', async () => {
+    const [a, b] = [s.add('a', { media: yt, started: true }), s.add('b')]
+    const [pa, pb] = [new FakePlayer(() => s.clock), new FakePlayer(() => s.clock)]
+    let away = false
+    control(a, pa)
+    const phone = control(b, pb, { background: () => away })
+    await flush()
+    pa.userPlay()
+    await flush()
+    s.clock += 60_000
+    pb.ev.emit({ type: 'ad', on: true, time: 60 })
+    await flush()
+    expect(pa.paused).toBe(true)
+    away = true
+    pb.paused = true
+    pb.calls = []
+    pb.ev.emit({ type: 'ad', on: false, paused: true })
+    await flush()
+    expect(pa.paused).toBe(false)
+    expect(a.state.playing).toBe(true)
+    expect(pb.calls).toEqual([])
+    s.clock += 30_000
+    away = false
+    phone.wake()
+    await flush()
+    expect(pb.paused).toBe(false)
+    expect(pb.getTime()).toBeCloseTo(90, 0)
+  })
+
   it('does not pause the others, and catches up later', async () => {
     const a = s.add('a', { media: yt, started: true })
     const b = s.add('b')

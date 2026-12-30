@@ -80,6 +80,69 @@ describe('A changed client under strict rules', () => {
     expect(g.state.playing).toBe(false)
   })
 
+  it('cannot smuggle a jump into a pause, with or without saying what it does', async () => {
+    const { h, g } = await strict()
+    h.setAllow('control', true)
+    await settle()
+    const { t } = await raw('x')
+    await settle()
+    s.clock += 20_000
+    for (const m of [
+      st({ media: yt, position: 3000, rev: 90, by: 'x' }),
+      st({ media: yt, position: 3000, rev: 91, by: 'x', act: 'pause' }),
+    ]) {
+      t.send(m)
+      await settle()
+      for (const p of [h, g]) expect(p.expected()).toBeLessThan(200)
+    }
+  })
+
+  it('cannot tell a newcomer what the host said, or what is on the playlist', async () => {
+    const h = s.add('host', { name: 'Lena', media: yt, host: await key() })
+    s.add('guest')
+    await settle()
+    const own = h.addToPlaylist(yt)
+    expect(own).not.toBeNull()
+    h.chat('echt')
+    h.setAllow('media', false)
+    const { t } = await raw('aaa')
+    s.clock += 120_000
+    const late = s.add('late')
+    t.send({ t: 'hi', name: 'Max', color: '#3E9BF0', dev: 'MAXXXXXX', v: 2 })
+    await settle()
+    for (const wait of [0, 8000]) {
+      s.clock += wait
+      t.send({ t: 'hist', items: [{ id: 'f' + wait, from: 'host', name: 'Lena', color: '#F2A93B', text: 'gefälscht', ts: Date.now() }] })
+      t.send({
+        t: 'pl',
+        items: [{ id: 'evil', media: clip, start: 0, addedBy: 'host', addedName: 'Lena', p: 1, u: 1 }],
+        gone: h.getSnapshot().playlist.map((x) => x.id),
+        rev: 9,
+        by: 'zz',
+      })
+      await settle()
+    }
+    expect(chats(late)).toEqual(['Lena: echt'])
+    expect(late.getSnapshot().playlist.map((x) => x.media)).toEqual([yt])
+  })
+
+  it('stays out after a ban, also for people who come later', async () => {
+    const h = s.add('host', { media: yt, host: await key() })
+    s.add('guest')
+    const { t, got } = await raw('x')
+    h.kick('x', true)
+    await settle()
+    const late = s.add('aaa')
+    await settle()
+    got.length = 0
+    t.send({ t: 'hi', name: 'Moritz', color: '#3E9BF0', dev: 'NEWNEWN2', v: 2 })
+    await settle()
+    late.chat('hallo zusammen')
+    await settle()
+    expect(got.filter((m) => ['chat', 'hist', 'st', 'pl'].includes(m.t as string))).toEqual([])
+    expect(late.getSnapshot().members.map((m) => m.id)).not.toContain('x')
+  })
+
   it('hears and says nothing without saying hello', async () => {
     const { h, g } = await strict()
     h.chat('nur für uns')
@@ -135,6 +198,41 @@ describe('A changed client under strict rules', () => {
 })
 
 describe('The host', () => {
+  it('remembers banned addresses with the party open in two tabs', async () => {
+    const net = s.net.connect.bind(s.net)
+    s.net.connect = (id) => ({ ...net(id), address: async (p: string) => (p.startsWith('bad') ? '84.137.12.201' : '10.0.0.1') })
+    const k = await key()
+    let stored: { policy: Policy | null; ip: string[] } = { policy: null, ip: [] }
+    const tab = (id: string) =>
+      s.add(id, {
+        media: yt,
+        device: 'LENALENA',
+        host: {
+          ...k,
+          policy: stored.policy,
+          bannedIp: stored.ip,
+          stored: () => stored.ip,
+          save: (policy, ip) => void (stored = { policy, ip }),
+        },
+      })
+    const one = tab('one')
+    await settle()
+    const two = tab('two')
+    await settle()
+    s.add('bad')
+    await settle()
+    one.kick('bad', true)
+    await settle()
+    await settle()
+    expect(stored.ip).toHaveLength(1)
+    one.leave()
+    await settle()
+    s.add('bad2', { device: 'NEWDEV01' })
+    await settle()
+    await settle()
+    expect(two.getSnapshot().members.map((m) => m.id)).not.toContain('bad2')
+  })
+
   it('keeps control with the party open in two tabs', async () => {
     const k = await key()
     let stored: Policy | null = null

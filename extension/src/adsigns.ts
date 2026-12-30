@@ -3,7 +3,7 @@
 // Google's ad frame on top of the video.
 //
 // The word lists work without a page, so tests/adsigns.test.ts can go through them.
-import { findAll, overlap, parentOf, shadowOf, visible } from './dom'
+import { area, findAll, overlap, parentOf, shadowOf, visible, within } from './dom'
 
 // ---------------------------------------------------------------- words
 
@@ -40,6 +40,8 @@ const STRONG = [
 const LABEL = re(`^\\W*(?:${AD_AFTER})\\W*$`)
 /** On a button this stands for audio description. */
 const AUDIO_DESCRIPTION = /^\W*AD\W*$/
+/** Unless it counts: "AD 1 of 2", "AD 0:23", and nothing else around it. */
+const AD_COUNTS = /^\W*AD\W*(?:\d{1,2}:\d{2}|\d{1,3}\s?s(?:ec)?|\d{1,2}\s?(?:of|von|\/)\s?\d{1,2})\W*$/
 const LABEL_WEAK = re(`^\\W*(?:${AD}|sponsored|gesponsert|sponsorisé|patrocinado)\\W*$`)
 
 /** strong: this text only makes sense during an ad. label: it says "ad", which a banner can do too. */
@@ -149,12 +151,13 @@ function adFrame(f: HTMLIFrameElement): boolean {
 
 /** The box around the video that belongs to the player: its controls and overlays, but not the page. */
 export function playerOf(video: Element): Element {
-  const size = Math.max(1, video.getBoundingClientRect().width * video.getBoundingClientRect().height)
+  let size = area(video)
   let box = video
   for (let up = parentOf(video), i = 0; up && up !== document.body && up !== document.documentElement && i < 14; up = parentOf(up), i++) {
-    const r = up.getBoundingClientRect()
     // Hidden or collapsed wrappers don't tell anything.
-    if (r.width * r.height > size * 1.6) break
+    if (area(up) > (size || innerWidth * innerHeight) * 1.6) break
+    // The page hides the film during an ad: the first box with a size stands for it.
+    size ||= area(up)
     box = up
   }
   return box
@@ -216,7 +219,8 @@ export function lookAround(video: HTMLVideoElement): Signs {
   }
   const read = (root: Node) => {
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, (n) =>
-      n instanceof Element && (SUBTITLES.test(n.getAttribute('class') ?? '') || SUBTITLES.test(n.id))
+      // "captions-on" can also stand on the player itself.
+      n instanceof Element && (SUBTITLES.test(n.getAttribute('class') ?? '') || SUBTITLES.test(n.id)) && !within(video, n)
         ? NodeFilter.FILTER_REJECT
         : NodeFilter.FILTER_ACCEPT,
     )
@@ -227,6 +231,8 @@ export function lookAround(video: HTMLVideoElement): Signs {
         check(n.data, n.parentElement)
         // "Werbung" and "0:23" are often two elements side by side.
         const around = n.parentElement.parentElement
+        if (around && around !== box && AUDIO_DESCRIPTION.test(n.data) && AD_COUNTS.test(around.textContent ?? ''))
+          out.sure ||= on(around) && !isControl(n.parentElement)
         if (!out.sure && out.label && around && around !== box && (around.textContent ?? '').length < 90)
           check(around.textContent ?? '', around)
       } else if (n instanceof Element) {
