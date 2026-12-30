@@ -8,7 +8,9 @@ import { join, relative, resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, '..')
 const ext = join(root, 'extension')
-const out = join(ext, 'dist')
+// The browser tests build into a folder of their own (e2e/build.mjs).
+const test = process.env.CUEUP_EXT_OUT
+const out = test ? resolve(root, test) : join(ext, 'dist')
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 
 // Where the web app lives. On Vercel this is filled in automatically.
@@ -17,7 +19,7 @@ const web =
   (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'http://localhost:5173')
 process.env.CUEUP_WEB_URL = web.replace(/\/$/, '')
 
-await vite({ configFile: join(ext, 'vite.config.ts'), logLevel: 'warn' })
+await vite({ configFile: join(ext, 'vite.config.ts'), logLevel: 'warn', build: { outDir: out } })
 
 for (const name of ['content', 'background']) {
   await esbuild({
@@ -50,7 +52,11 @@ const manifest = {
   optional_host_permissions: ['https://*/*', 'http://*/*'],
   web_accessible_resources: [{ resources: ['mini.html', 'assets/*'], matches: ['<all_urls>'] }],
 }
+// Nobody can click "Allow" in a test.
+if (test) manifest.host_permissions = manifest.optional_host_permissions
 writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2))
+
+if (test) process.exit(0)
 
 // Zip it.
 const files = {}

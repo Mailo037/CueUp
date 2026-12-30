@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { t } from '../copy'
-import { codeFromText } from '../lib/code'
 import { timecode } from '../lib/time'
-import { newRoomPath } from '../lib/links'
-import { parseMedia } from '../lib/media'
+import { joinFromText, newRoomPath, roomPath } from '../lib/links'
+import { isChannelLink, parseMedia } from '../lib/media'
 import { DesignPicker } from './DesignPicker'
 import { FileButton, setPendingFile } from './FilePick'
 import { IconCheckCircle, IconPhone, IconPuzzle } from './Icons'
@@ -21,8 +20,11 @@ export function Home() {
   const installable = useInstallable()
 
   const parsed = link.trim() ? parseMedia(link) : null
+  const channel = !!parsed && isChannelLink(parsed.media)
   const pageHost = parsed?.media.kind === 'page' ? parsed.media.host : null
-  const linkNote: ReactNode = linkError ? (
+  const linkNote: ReactNode = channel ? (
+    t.noVideoLink
+  ) : linkError ? (
     t.badLink
   ) : pageHost ? (
     t.pageLinkNote(pageHost)
@@ -43,15 +45,15 @@ export function Home() {
 
   const start = (e: FormEvent) => {
     e.preventDefault()
-    if (!parsed) return setLinkError(true)
+    if (!parsed || channel) return setLinkError(true)
     navigate(newRoomPath(parsed))
   }
 
   const join = (e: FormEvent) => {
     e.preventDefault()
-    const c = codeFromText(code)
-    if (!c) return setCodeError(true)
-    navigate(`/r/${c}`)
+    const to = joinFromText(code)
+    if (!to) return setCodeError(true)
+    navigate(roomPath(to.code, null, 0, to.fp))
   }
 
   return (
@@ -141,7 +143,7 @@ export function Home() {
                 autoComplete="off"
                 autoCapitalize="characters"
                 spellCheck={false}
-                maxLength={64}
+                maxLength={2048}
                 placeholder={t.codePlaceholder}
                 value={code}
                 aria-invalid={codeError}

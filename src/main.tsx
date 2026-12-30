@@ -11,6 +11,8 @@ import '@fontsource-variable/geist-mono'
 import './styles/app.css'
 import { App } from './App'
 import { t } from './copy'
+import { loadSession, saveSession } from './lib/storage'
+import { Guard } from './ui/Crash'
 import { applyDesign } from './ui/design'
 import { listenForInstall } from './ui/install'
 
@@ -27,8 +29,19 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))
 }
 
+// After a release the old build files are gone. A page that is still open gets the new ones by reloading, once.
+addEventListener('vite:preloadError', (e) => {
+  const last = Number(loadSession('cueup.reloaded')) || 0
+  if (Date.now() - last < 60_000) return
+  e.preventDefault()
+  saveSession('cueup.reloaded', String(Date.now()))
+  location.reload()
+})
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Guard>
+      <App />
+    </Guard>
   </StrictMode>,
 )

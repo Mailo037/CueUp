@@ -1,19 +1,21 @@
 import { useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { t } from '../copy'
-import { parseMedia, sameMedia } from '../lib/media'
+import { sameMedia } from '../lib/media'
 import { cachedTitle, fetchTitle, useVideoTitle } from '../lib/meta'
 import { timecode } from '../lib/time'
 import { MAX_PLAYLIST, type PartyLike, type PlaylistItem, type Snapshot } from '../sync/party'
 import { IconChevronDown, IconChevronUp, IconFilm, IconPlay, IconPlaylist, IconPlus, IconSkipNext, IconTrash } from './Icons'
 import { useExitList, usePresence } from './motion'
+import { useLink } from './useLink'
 
 export function Playlist({ party, snap, leaving }: { party: PartyLike; snap: Snapshot; leaving?: boolean }) {
   const { playlist, state, can } = snap
-  const [link, setLink] = useState('')
-  const [error, setError] = useState<'bad' | 'full' | null>(null)
-  const lastError = useRef<'bad' | 'full' | null>(null)
-  if (error) lastError.current = error
-  const errorPop = usePresence(error !== null, 200)
+  const field = useLink()
+  const { note } = field
+  const lastNote = useRef(note)
+  if (note) lastNote.current = note
+  const shownNote = note ?? lastNote.current
+  const notePop = usePresence(note !== null, 200)
   const [dragId, setDragId] = useState<string | null>(null)
   const [overId, setOverId] = useState<string | null>(null)
   const rows = useExitList(playlist, 220)
@@ -31,15 +33,14 @@ export function Playlist({ party, snap, leaving }: { party: PartyLike; snap: Sna
   const add = (e: FormEvent) => {
     e.preventDefault()
     if (!can.media) return
-    const p = parseMedia(link)
-    if (!p) return setError('bad')
-    if (playlist.length >= MAX_PLAYLIST) return setError('full')
+    if (playlist.length >= MAX_PLAYLIST) return field.fail(t.playlistFull)
+    const p = field.check()
+    if (!p) return
     const title = cachedTitle(p.media) ?? undefined
     const added = party.addToPlaylist(p.media, p.start, title)
     if (!added) return
     if (!title && p.media.kind === 'youtube') void fetchTitle(p.media)
-    setLink('')
-    setError(null)
+    field.clear()
   }
 
   const onDropRow = (targetIdx: number) => {
@@ -129,12 +130,10 @@ export function Playlist({ party, snap, leaving }: { party: PartyLike; snap: Sna
           autoComplete="off"
           disabled={!can.media}
           placeholder={can.media ? t.playlistPlaceholder : t.playlistOff}
-          value={can.media ? link : ''}
-          aria-invalid={error !== null}
-          onChange={(e) => {
-            setLink(e.target.value)
-            if (error) setError(null)
-          }}
+          value={can.media ? field.link : ''}
+          aria-invalid={!!note?.error}
+          aria-describedby="pl-note"
+          onChange={(e) => field.setLink(e.target.value)}
         />
         <button
           className="btn btn-primary btn-icon"
@@ -142,16 +141,18 @@ export function Playlist({ party, snap, leaving }: { party: PartyLike; snap: Sna
           aria-label={t.playlistAdd}
           data-tip={t.playlistAdd}
           data-tip-up
-          disabled={!can.media || !link.trim()}
+          disabled={!can.media || !field.link.trim()}
         >
           <IconPlus />
         </button>
       </form>
-      {errorPop.mounted && (
-        <p className="note note-error pl-note" data-leaving={errorPop.leaving ? '' : undefined}>
-          {(error ?? lastError.current) === 'full' ? t.playlistFull : t.badLink}
-        </p>
-      )}
+      <div id="pl-note" aria-live="polite">
+        {notePop.mounted && shownNote && (
+          <p className={shownNote.error ? 'note note-error pl-note' : 'note pl-note'} data-leaving={notePop.leaving ? '' : undefined}>
+            {shownNote.text}
+          </p>
+        )}
+      </div>
     </section>
   )
 }
@@ -193,11 +194,7 @@ function PlaylistRow({
   const [imgErr, setImgErr] = useState(false)
   const thumb = item.media.kind === 'youtube' && !imgErr ? `https://i.ytimg.com/vi/${item.media.id}/mqdefault.jpg` : null
 
-  const cls =
-    'pl-item' +
-    (active ? ' pl-item-active' : '') +
-    (dragging ? ' pl-item-drag' : '') +
-    (dropTarget ? ' pl-item-over' : '')
+  const cls = 'pl-item' + (active ? ' pl-item-active' : '') + (dragging ? ' pl-item-drag' : '') + (dropTarget ? ' pl-item-over' : '')
 
   return (
     <li
@@ -209,13 +206,7 @@ function PlaylistRow({
       onDrop={onDrop}
       onDragEnd={onDragEnd}
     >
-      <button
-        type="button"
-        className="pl-main"
-        disabled={!canEdit}
-        aria-label={`${t.playlistPlay}: ${title}`}
-        onClick={onPlay}
-      >
+      <button type="button" className="pl-main" disabled={!canEdit} aria-label={`${t.playlistPlay}: ${title}`} onClick={onPlay}>
         <span className="pl-thumb" aria-hidden="true">
           {thumb ? <img src={thumb} alt="" loading="lazy" onError={() => setImgErr(true)} /> : <IconFilm size={16} />}
           <span className="pl-thumb-badge">

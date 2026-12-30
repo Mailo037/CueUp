@@ -67,7 +67,8 @@ export async function p2pTransport(room: string): Promise<Transport> {
       })
       let remoteId: string | undefined
       stats.forEach((s) => {
-        if (s.type === 'candidate-pair' && (pairId ? s.id === pairId : s.nominated && s.state === 'succeeded')) remoteId = s.remoteCandidateId
+        if (s.type === 'candidate-pair' && (pairId ? s.id === pairId : s.nominated && s.state === 'succeeded'))
+          remoteId = s.remoteCandidateId
       })
       const remote = remoteId ? stats.get(remoteId) : undefined
       // Relayed connections only show the relay's address, and .local names hide the real one.

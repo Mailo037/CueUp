@@ -47,9 +47,7 @@ export type ToPanel =
   | { t: 'res'; id: number; ok: boolean }
 
 export type ToContent =
-  | { t: 'cmd'; id: number; c: 'play' | 'pause' | 'seek' | 'rate'; v?: number }
-  | { t: 'mini'; show: boolean; mode: MiniMode }
-  | { t: 'end' }
+  { t: 'cmd'; id: number; c: 'play' | 'pause' | 'seek' | 'rate'; v?: number } | { t: 'mini'; show: boolean; mode: MiniMode } | { t: 'end' }
 
 // ---- side panel / mini window <-> offscreen
 

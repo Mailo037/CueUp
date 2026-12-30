@@ -10,7 +10,11 @@ beforeEach(() => {
 })
 afterEach(() => s.end())
 const farAfter = 20
-const names = (p: Party) => p.getSnapshot().members.map((m) => m.name).sort()
+const names = (p: Party) =>
+  p
+    .getSnapshot()
+    .members.map((m) => m.name)
+    .sort()
 /** Long enough for "whom do you reach" and the waiting time. */
 const meet = () => flush(450)
 const host = async () => {
@@ -60,7 +64,7 @@ describe('Relay', () => {
     expect(s.net.log.some((l) => l.data.t === 'fw')).toBe(false)
   })
 
-  it("does not let the person in between speak for the host", async () => {
+  it('does not let the person in between speak for the host', async () => {
     s.net.cut('host', 'mia')
     const h = s.add('host', { farAfter, media: yt, host: await host() })
     s.add('tom', { farAfter })
@@ -81,7 +85,9 @@ describe('Relay', () => {
     expect(chats(mia)).toEqual(['HOST: Los'])
     // What Tom makes up does not.
     const forge = (body: object) =>
-      s.net.peers.get('mia')!.ev.emit('message', { t: 'fw', from: 'host', n: Date.now() + 1e6, body: JSON.stringify(body), sig: 'AAAA' }, 'tom')
+      s.net.peers
+        .get('mia')!
+        .ev.emit('message', { t: 'fw', from: 'host', n: Date.now() + 1e6, body: JSON.stringify(body), sig: 'AAAA' }, 'tom')
     forge({ t: 'st', act: 'pause', media: yt, playing: false, position: 3, rate: 1, rev: 900, by: 'host' })
     forge({ t: 'chat', id: 'fake1', text: 'gefälscht', ts: Date.now() })
     await settle()

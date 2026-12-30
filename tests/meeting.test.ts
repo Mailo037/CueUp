@@ -66,7 +66,7 @@ describe('Meeting', () => {
     await flush()
     s.net.cut('a', 'z')
     s.net.cut('b', 'z')
-    for (let i = 0; i < 5; i++) (i % 2 ? z.play(20) : z.pause(20))
+    for (let i = 0; i < 5; i++) i % 2 ? z.play(20) : z.pause(20)
     s.clock += 60_000
     s.net.join('b', 'z')
     s.net.join('a', 'z')

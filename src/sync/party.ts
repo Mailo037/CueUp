@@ -453,8 +453,11 @@ export class Party {
     return this.held ? this.play(this.expected()) : true
   }
 
-  /** Our own player shows an ad (or no longer does). Call it as often as you like. */
-  setAd(on: boolean) {
+  /**
+   * Our own player shows an ad (or no longer does). Call it as often as you like.
+   * `at`: where in the video it cut in, if the player knows. It takes a moment to spot an ad.
+   */
+  setAd(on: boolean, at?: number) {
     const mine = this.ads.get(this.selfId)
     if (this.closed || (!on && !mine)) return
     if (on && mine) {
@@ -467,8 +470,9 @@ export class Party {
     }
     const last = this.held && this.waitingFor().length === 1 && !mine?.skip
     if (on) {
-      this.setHold(this.selfId, 'on')
+      this.setHold(this.selfId, 'on', this.justBefore(at))
       this.logEvent(this.selfId, 'ad', this.expected())
+      this.rebuild()
     } else this.setHold(this.selfId, null)
     this.castAd(on)
     // CueUp 1.4 and older don't know about ads and went on. Bring them back to where we are.
@@ -790,7 +794,8 @@ export class Party {
     if (!this.ident && p.banned.includes(this.dev)) return this.remove('banned')
     for (const [id, m] of this.members) if (m.dev && m.dev !== this.dev && p.banned.includes(m.dev)) this.dropPeer(id)
     // Now we know who the host is. What they told us before that counted like anyone's word.
-    if (!this.ident) for (const id of p.hosts) if (this.members.has(id) && !prev?.hosts.includes(id)) this.t.send({ t: 'ask' } satisfies Wire, id)
+    if (!this.ident)
+      for (const id of p.hosts) if (this.members.has(id) && !prev?.hosts.includes(id)) this.t.send({ t: 'ask' } satisfies Wire, id)
     this.rebuild()
   }
 
@@ -1024,7 +1029,17 @@ export class Party {
       return
     }
     if (!known && !this.members.size) this.linkAt = this.now()
-    this.members.set(from, { id: from, name, color, self: false, rtt: known?.rtt ?? null, host: false, dev, deny: [], v: num(msg.v, 1, 1000) ?? 1 })
+    this.members.set(from, {
+      id: from,
+      name,
+      color,
+      self: false,
+      rtt: known?.rtt ?? null,
+      host: false,
+      dev,
+      deny: [],
+      v: num(msg.v, 1, 1000) ?? 1,
+    })
     if (!known) {
       // Don't list everyone who was already here when we arrived.
       if (this.settled) this.logEvent(from, 'joined', this.expected())
@@ -1112,7 +1127,10 @@ export class Party {
     const ours = rank(this.st)
     // They turned ours down, and they are the host, or may change this while we may not.
     const overruled =
-      msg.ref === true && theirs > 0 && !this.ident && (this.isHost(from) || (this.mayChange(from, need) && !this.mayChange(this.selfId, need)))
+      msg.ref === true &&
+      theirs > 0 &&
+      !this.ident &&
+      (this.isHost(from) || (this.mayChange(from, need) && !this.mayChange(this.selfId, need)))
 
     let take: boolean
     if (overruled) take = lin !== this.lin || rev !== this.st.rev || by !== this.st.by
@@ -1235,8 +1253,14 @@ export class Party {
     return [...this.ads].filter(([, a]) => !a.skip).map(([id]) => id)
   }
 
-  /** Someone's ad starts or ends. The party's clock stops and starts with it. */
-  private setHold(id: string, on: 'on' | null, resumeAt?: number) {
+  /** A place the party passed a moment ago. Anything else is not to be trusted. */
+  private justBefore(at: number | null | undefined): number | undefined {
+    const now = this.expected()
+    return typeof at === 'number' && at <= now && now - at < 5 ? at : undefined
+  }
+
+  /** Someone's ad starts or ends. The party's clock stops and starts with it, at `where` if given. */
+  private setHold(id: string, on: 'on' | null, where?: number) {
     const was = this.held
     const at = this.expected()
     const known = this.ads.get(id)
@@ -1247,7 +1271,7 @@ export class Party {
       if (known.skip) this.quiet.set(id, this.now() + AD_QUIET_MS)
     }
     if (was !== this.held) {
-      this.st = { ...this.st, position: was ? (resumeAt ?? at) : at }
+      this.st = { ...this.st, position: where ?? at }
       this.anchor = this.now()
     }
     this.rebuild()
@@ -1268,21 +1292,22 @@ export class Party {
 
   private onAd(msg: Record<string, unknown>, from: string) {
     const known = this.ads.get(from)
+    const at = num(msg.position, 0, 1e7)
+    const same = msg.rev === this.st.rev && msg.by === this.st.by && at !== null
     if (msg.on === true) {
       if (known) {
         known.at = this.now()
         return
       }
-      this.setHold(from, 'on')
+      this.setHold(from, 'on', same ? this.justBefore(at) : undefined)
       if (!this.ads.get(from)?.skip) this.logEvent(from, 'ad', this.expected())
       this.rebuild()
       return
     }
     if (!known) return
     // Everyone starts again at the same place: where the one with the ad is.
-    const at = num(msg.position, 0, 1e7)
-    const same = msg.rev === this.st.rev && msg.by === this.st.by && at !== null && Math.abs(at - this.st.position) < 5
-    this.setHold(from, null, same ? at + (this.st.rate * this.latency(from)) / 1000 : undefined)
+    const close = same && Math.abs(at - this.st.position) < 5
+    this.setHold(from, null, close ? at + (this.st.rate * this.latency(from)) / 1000 : undefined)
   }
 
   // ---------- timers ----------
@@ -1312,7 +1337,15 @@ export class Party {
     if (!this.st.media || !this.members.size || this.unsure !== null || !this.isKeeper()) return
     // While paused, now and then is enough: it only shows whether everyone got the last change.
     if ((!this.st.playing || this.held) && this.beat % 4) return
-    this.cast({ t: 'tk', rev: this.st.rev, by: this.st.by, position: this.expected(), lin: this.lin, pr: this.plRev, dur: this.dur } satisfies Wire)
+    this.cast({
+      t: 'tk',
+      rev: this.st.rev,
+      by: this.st.by,
+      position: this.expected(),
+      lin: this.lin,
+      pr: this.plRev,
+      dur: this.dur,
+    } satisfies Wire)
   }
 
   private pingAll() {

@@ -161,6 +161,13 @@ export function sameMedia(a: Media | null, b: Media | null): boolean {
   return a.url === b.url
 }
 
+/** A YouTube link without a video in it: a channel, a playlist, the start page. */
+export function isChannelLink(m: Media): boolean {
+  if (m.kind !== 'page') return false
+  const host = new URL(m.url).hostname.toLowerCase()
+  return host === 'youtu.be' || YT_HOSTS.has(host)
+}
+
 /** Can the web app play this itself, or does it need the browser extension? */
 export function playsInWeb(m: Media | null): boolean {
   return !!m && m.kind !== 'page'

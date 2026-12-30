@@ -1,27 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { t } from '../copy'
 import { DESIGNS, setDesign, useDesign } from './design'
 import { IconPalette } from './Icons'
 import { usePresence } from './motion'
+import { usePopup } from './popup'
 
 export function DesignPicker() {
   const design = useDesign()
   const [open, setOpen] = useState(false)
   const menu = usePresence(open, 200)
-  const ref = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const close = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', close)
-    document.addEventListener('keydown', close)
-    return () => {
-      document.removeEventListener('pointerdown', close)
-      document.removeEventListener('keydown', close)
-    }
-  }, [open])
+  const ref = usePopup(open, () => setOpen(false))
 
   return (
     <div className="picker" ref={ref}>
@@ -37,7 +25,7 @@ export function DesignPicker() {
         <IconPalette />
       </button>
       {menu.mounted && (
-        <div className="picker-menu" role="menu" data-leaving={menu.leaving ? '' : undefined}>
+        <div className="picker-menu" role="menu" aria-label={t.design} data-leaving={menu.leaving ? '' : undefined}>
           {DESIGNS.map((d) => (
             <button
               key={d}

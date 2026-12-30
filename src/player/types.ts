@@ -5,8 +5,8 @@ export type PlayerEvent =
   | { type: 'seek'; time: number }
   | { type: 'rate'; rate: number }
   | { type: 'ended' }
-  /** The player shows an ad instead of the video, or is done with it. */
-  | { type: 'ad'; on: boolean }
+  /** The player shows an ad instead of the video, or is done with it. `time`: where it cut in. */
+  | { type: 'ad'; on: boolean; time?: number }
   | { type: 'error'; code: PlayerError }
 
 export type PlayerError = 'embed-blocked' | 'not-found' | 'load-failed'

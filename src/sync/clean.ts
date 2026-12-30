@@ -8,7 +8,8 @@ export const num = (v: unknown, min = -Infinity, max = Infinity): number | null 
   typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : null
 
 /** A count that can still grow by one. */
-export const count = (v: unknown): number | null => (Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) <= 2 ** 50 ? (v as number) : null)
+export const count = (v: unknown): number | null =>
+  Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) <= 2 ** 50 ? (v as number) : null
 
 /** A time of day from another device. Clocks may be a little off, but not by years. */
 export const cleanTs = (v: unknown, maxAge = DAY): number => {

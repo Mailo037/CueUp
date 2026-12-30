@@ -2,13 +2,14 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 
 import { t } from '../copy'
 import { normalizeCode } from '../lib/code'
 import { hostFromQuery, mediaFromQuery, pageJoinUrl, roomPath, roomUrl } from '../lib/links'
-import { mediaLabel, parseMedia, type Media } from '../lib/media'
+import { mediaLabel, type Media } from '../lib/media'
 import { useVideoTitle } from '../lib/meta'
 import { native } from '../lib/native'
 import { KEYS, load, loadName, save, saveName, updateName } from '../lib/storage'
 import { timecode } from '../lib/time'
 import { COLORS, type Party, type Snapshot } from '../sync/party'
 import { Chat } from './Chat'
+import { Guard } from './Crash'
 import { DesignPicker } from './DesignPicker'
 import { FileButton, takePendingFile } from './FilePick'
 import { DeniedToast, HostSettings, SecretCode } from './Host'
@@ -40,6 +41,7 @@ import { Playlist } from './Playlist'
 import { ReactionBar } from './Reactions'
 import { linkProps, navigate } from './router'
 import { Splitter } from './Splitter'
+import { useLink } from './useLink'
 import { useParty, useSnapshot, type Me } from './useParty'
 
 function useNarrow(): boolean {
@@ -91,7 +93,7 @@ export function Room({ rawCode, search }: { rawCode: string; search: string }) {
   const { party, failed } = useParty(code ?? '', code ? me : null, initial, host)
   const snap = useSnapshot(party)
 
-  const incomingChats = snap ? snap.feed.filter((f) => f.type === 'chat' && f.from !== snap.selfId).length : 0
+  const incomingChats = snap?.heard ?? 0
   const chatVisible = narrow || layoutState.layout !== 'focus'
   const [seenChats, setSeenChats] = useState(0)
   useEffect(() => {
@@ -188,9 +190,9 @@ function RoomBody({
     if (f) party.shareFile(f)
   }, [party])
 
-  const others = snap.members.length - 1
   const owner = media?.kind === 'local' ? snap.members.find((m) => m.dev === media.dev) : undefined
   const nextItem = party.nextPlaylistItem()
+  const waitingForMe = snap.held && snap.ads.some((a) => a.self)
   const { layout, sideWidth, stageHeight, bottomChat } = layoutState
   const isSide = !narrow && (layout === 'right' || layout === 'left')
   const isBottom = !narrow && layout === 'bottom'
@@ -199,7 +201,8 @@ function RoomBody({
   const changePop = usePresence(Boolean(changing && media && snap.can.media), 200)
   const stagePlaylistPop = usePresence(!isBottom && (!narrow || playlistOpen), 200)
   const peoplePop = usePresence(peopleOpen, 200)
-  const invitePop = usePresence(others === 0 && snap.status !== 'connecting', 220)
+  const invitePop = usePresence(snap.status === 'alone', 220)
+  const trouble = snap.status === 'offline' || snap.status === 'blocked' ? snap.status : null
 
   const maxSidePx = () => {
     const w = mainRef.current?.clientWidth ?? 1200
@@ -222,13 +225,19 @@ function RoomBody({
             <div className="empty">
               <h1 className="display empty-title">{t.noVideoTitle}</h1>
               <p>{t.noVideoBody}</p>
-              {snap.can.media ? <ChangeVideo party={party} onDone={() => {}} autoFocus={!narrow} /> : <p className="note">{t.denied.media}</p>}
+              {snap.can.media ? (
+                <ChangeVideo party={party} onDone={() => {}} autoFocus={!narrow} />
+              ) : (
+                <p className="note">{t.denied.media}</p>
+              )}
             </div>
           </div>
         ) : media.kind === 'page' ? (
-          <PageParty media={media} code={code} />
+          <PageParty media={media} code={code} fp={snap.host.fp} />
         ) : (
-          <Player party={party} media={media} source={snap.source} owner={owner?.name} />
+          <Guard part>
+            <Player party={party} snap={snap} media={media} source={snap.source} owner={owner?.name} />
+          </Guard>
         )}
 
         <div className="stage-bar">
@@ -236,8 +245,8 @@ function RoomBody({
             <Status party={party} snap={snap} />
             {media && (
               <p className="now-playing">
-                {mediaTitle}
-                {media.kind === 'local' && (
+                {waitingForMe ? t.ads.self : mediaTitle}
+                {!waitingForMe && media.kind === 'local' && (
                   <span className="now-from">{snap.source?.state === 'mine' ? t.file.fromYou : owner ? t.file.from(owner.name) : ''}</span>
                 )}
               </p>
@@ -309,8 +318,14 @@ function RoomBody({
             )}
           </div>
         </div>
-        {changePop.mounted && <ChangeVideo party={party} onDone={() => setChanging(false)} autoFocus={!narrow} leaving={changePop.leaving} />}
-        {stagePlaylistPop.mounted && <Playlist party={party} snap={snap} leaving={stagePlaylistPop.leaving} />}
+        {changePop.mounted && (
+          <ChangeVideo party={party} onDone={() => setChanging(false)} autoFocus={!narrow} leaving={changePop.leaving} />
+        )}
+        {stagePlaylistPop.mounted && (
+          <Guard part>
+            <Playlist party={party} snap={snap} leaving={stagePlaylistPop.leaving} />
+          </Guard>
+        )}
         <DeniedToast denied={snap.denied} />
       </section>
 
@@ -357,6 +372,7 @@ function RoomBody({
 
       {!isFocus && (
         <aside className={peoplePop.mounted ? 'side people-open' : 'side'}>
+          {trouble && <Trouble kind={trouble} />}
           {invitePop.mounted && <Invite code={code} media={media} fp={snap.host.fp} leaving={invitePop.leaving} />}
           <People
             party={party}
@@ -368,7 +384,9 @@ function RoomBody({
           />
           {isBottom ? (
             <div className="side-split" ref={splitRef}>
-              <Chat party={party} snap={snap} reactions={false} />
+              <Guard part>
+                <Chat party={party} snap={snap} reactions={false} />
+              </Guard>
               <Splitter
                 orientation="vertical"
                 value={bottomChat}
@@ -384,10 +402,14 @@ function RoomBody({
                 onStep={(step) => setBottomChat(bottomChat + step * 3)}
                 onReset={resetBottomChat}
               />
-              <Playlist party={party} snap={snap} />
+              <Guard part>
+                <Playlist party={party} snap={snap} />
+              </Guard>
             </div>
           ) : (
-            <Chat party={party} snap={snap} reactions={!!media} />
+            <Guard part>
+              <Chat party={party} snap={snap} reactions={!!media} />
+            </Guard>
           )}
         </aside>
       )}
@@ -401,9 +423,13 @@ function Status({ party, snap }: { party: Party; snap: Snapshot }) {
     const id = setInterval(() => force((n) => n + 1), 500)
     return () => clearInterval(id)
   }, [])
-  const label = snap.status === 'connecting' ? t.connecting : snap.status === 'alone' ? t.alone : t.inRoom(snap.members.length)
+  const label = snap.held
+    ? t.ads.pause
+    : { connecting: t.connecting, alone: t.alone, offline: t.offline, blocked: t.netBlocked, live: t.inRoom(snap.members.length) }[
+        snap.status
+      ]
   return (
-    <div className={`status status-${snap.status}`} title={label}>
+    <div className={`status status-${snap.held ? 'held' : snap.status}`} title={label}>
       <span className="status-dot" aria-hidden="true" />
       <span className="status-label swap" key={label}>
         {label}
@@ -513,29 +539,32 @@ function Invite({ code, media, fp, leaving }: { code: string; media: Media | nul
   )
 }
 
-function ChangeVideo({
-  party,
-  onDone,
-  autoFocus,
-  leaving,
-}: {
-  party: Party
-  onDone: () => void
-  autoFocus?: boolean
-  leaving?: boolean
-}) {
-  const [link, setLink] = useState('')
-  const [bad, setBad] = useState(false)
-  const badPop = usePresence(bad, 200)
+/** Nobody can be reached, and what helps. */
+function Trouble({ kind }: { kind: 'offline' | 'blocked' }) {
+  return (
+    <section className="trouble card" role="status">
+      <h2 className="invite-title">{kind === 'offline' ? t.offlineTitle : t.netBlockedTitle}</h2>
+      <p>{kind === 'offline' ? t.offlineBody : t.netBlockedBody}</p>
+    </section>
+  )
+}
+
+function ChangeVideo({ party, onDone, autoFocus, leaving }: { party: Party; onDone: () => void; autoFocus?: boolean; leaving?: boolean }) {
+  const field = useLink()
+  const { note } = field
+  const lastNote = useRef(note)
+  if (note) lastNote.current = note
+  const shownNote = note ?? lastNote.current
+  const notePop = usePresence(note !== null, 200)
   const pick = (f: File) => {
     if (party.shareFile(f)) onDone()
   }
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    const p = parseMedia(link)
-    if (!p) return setBad(true)
+    const p = field.check()
+    if (!p) return
     party.setMedia(p.media, p.start)
-    setLink('')
+    field.clear()
     onDone()
   }
   return (
@@ -552,22 +581,22 @@ function ChangeVideo({
           autoComplete="off"
           autoFocus={autoFocus}
           placeholder={t.linkPlaceholder}
-          value={link}
-          aria-invalid={bad}
-          onChange={(e) => {
-            setLink(e.target.value)
-            setBad(false)
-          }}
+          value={field.link}
+          aria-invalid={!!note?.error}
+          aria-describedby="change-note"
+          onChange={(e) => field.setLink(e.target.value)}
         />
         <button className="btn btn-primary" type="submit">
           {t.switchVideo}
         </button>
       </div>
-      {badPop.mounted && (
-        <p className="note note-error" data-leaving={badPop.leaving ? '' : undefined}>
-          {t.badLink}
-        </p>
-      )}
+      <div id="change-note" aria-live="polite">
+        {notePop.mounted && shownNote && (
+          <p className={shownNote.error ? 'note note-error' : 'note'} data-leaving={notePop.leaving ? '' : undefined}>
+            {shownNote.text}
+          </p>
+        )}
+      </div>
       <div className="file-row">
         <span className="join-or">{t.file.homeOr}</span>
         <FileButton className="btn btn-secondary" label={t.file.pick} onFile={pick}>
@@ -578,14 +607,14 @@ function ChangeVideo({
   )
 }
 
-function PageParty({ media, code }: { media: Extract<Media, { kind: 'page' }>; code: string }) {
+function PageParty({ media, code, fp }: { media: Extract<Media, { kind: 'page' }>; code: string; fp: string | null }) {
   return (
     <div className="screen screen-empty">
       <div className="empty">
         <h1 className="display empty-title">{t.pageTitle(media.host)}</h1>
         <p>{t.pageBody}</p>
         <div className="empty-actions">
-          <a className="btn btn-primary" href={pageJoinUrl(media.url, code)} target="_blank" rel="noopener noreferrer">
+          <a className="btn btn-primary" href={pageJoinUrl(media.url, code, fp)} target="_blank" rel="noopener noreferrer">
             <IconExternal size={16} />
             {t.pageOpen(media.host)}
           </a>

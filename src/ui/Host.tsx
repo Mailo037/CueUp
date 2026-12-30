@@ -3,13 +3,13 @@ import { t } from '../copy'
 import { PERMS, type PartyLike, type Snapshot } from '../sync/party'
 import { IconEye, IconSliders } from './Icons'
 import { usePresence } from './motion'
-import { useDismiss } from './People'
+import { usePopup } from './popup'
 
 /** Host only: what everyone else may do. */
 export function HostSettings({ party, snap }: { party: PartyLike; snap: Snapshot }) {
   const [open, setOpen] = useState(false)
   const menu = usePresence(open, 200)
-  const ref = useDismiss(open, () => setOpen(false))
+  const ref = usePopup(open, () => setOpen(false))
   const p = snap.policy
   const banned = p?.banned.length ?? 0
   return (

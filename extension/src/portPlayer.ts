@@ -22,7 +22,12 @@ export class PortPlayer implements PlayerAdapter {
           this.ev.emit({ type: 'ready' })
         } else if (!m.ready && this.ready) this.ready = false
       } else if (m.t === 'evt') {
-        this.st = { ...this.st, time: m.time, rate: m.rate, paused: m.type === 'pause' || m.type === 'ended' ? true : m.type === 'play' ? false : this.st.paused }
+        this.st = {
+          ...this.st,
+          time: m.time,
+          rate: m.rate,
+          paused: m.type === 'pause' || m.type === 'ended' ? true : m.type === 'play' ? false : this.st.paused,
+        }
         this.at = performance.now()
         if (m.type === 'seek') this.ev.emit({ type: 'seek', time: m.time })
         else if (m.type === 'rate') this.ev.emit({ type: 'rate', rate: m.rate })

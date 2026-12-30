@@ -7,8 +7,10 @@ import { attachHls, VideoAdapter } from '../player/html5'
 import type { PlayerAdapter } from '../player/types'
 import { YouTubeAdapter } from '../player/youtube'
 import { WHOLE_MAX } from '../sync/files'
-import type { FileSource, Party } from '../sync/party'
+import type { FileSource, Party, Snapshot } from '../sync/party'
+import { AdBanner } from './Ads'
 import { FileButton } from './FilePick'
+import { IconReload, IconSkipNext } from './Icons'
 import { usePresence } from './motion'
 import { Reactions } from './Reactions'
 
@@ -23,13 +25,35 @@ function makeVideo(host: HTMLElement) {
   return v
 }
 
+/** Errors where a second try can help. */
+const RETRY = ['load-failed', 'file-away']
+
+/** Phones stop a video when the page goes out of sight. That is not someone pressing pause. */
+function useHidden() {
+  const hiddenAt = useRef(-Infinity)
+  useEffect(() => {
+    const on = () => {
+      if (document.hidden) hiddenAt.current = performance.now()
+    }
+    on()
+    document.addEventListener('visibilitychange', on)
+    return () => document.removeEventListener('visibilitychange', on)
+  }, [])
+  return () =>
+    document.hidden &&
+    !document.pictureInPictureElement &&
+    (matchMedia('(pointer: coarse)').matches || performance.now() - hiddenAt.current < 1500)
+}
+
 export function Player({
   party,
+  snap,
   media,
   source,
   owner,
 }: {
   party: Party
+  snap: Snapshot
   media: Media
   /** For a file from someone's computer: can it load right now? */
   source?: FileSource | null
@@ -44,6 +68,7 @@ export function Player({
   const [attempt, setAttempt] = useState(0)
   const lastError = useRef<string | null>(null)
   if (error) lastError.current = error
+  const background = useHidden()
   const mine = source?.state === 'mine'
   // A file you share plays straight from your disk; rebuild when that changes.
   const key = mediaKey(media) + (mine ? ':own' : '') + ':' + attempt
@@ -61,7 +86,7 @@ export function Player({
       adapter = new YouTubeAdapter(host, media.id, party.expected())
     } else {
       const v = makeVideo(host)
-      if (media.kind === 'hls') attachHls(v, media.url).then((d) => (detach = d))
+      if (media.kind === 'hls') attachHls(v, media.url, () => !gone && setError('load-failed')).then((d) => (gone ? d() : (detach = d)))
       else if (media.kind === 'local') {
         loadLocal(party, media, v, {
           gone: () => gone,
@@ -71,18 +96,24 @@ export function Player({
       } else v.src = media.url
       adapter = new VideoAdapter(v)
       if (media.kind === 'local') {
-        // Code 4: the browser can't decode this file (format or codec).
-        v.addEventListener('error', () => v.error?.code === 4 && setError('file-format'))
+        // Code 4: the browser can't play this file. Only true if any of it got here, otherwise it just didn't arrive.
+        v.addEventListener('error', () =>
+          setError(v.error?.code === 4 && (mine || party.files.arrived(media.id)) ? 'file-format' : 'file-away'),
+        )
       }
     }
     const ctl = new SyncController(party, adapter, {
       tolerance: media.kind === 'youtube' ? 1.0 : 0.5,
       onBlocked: setBlocked,
-      onError: (code) => setError((e) => (e === 'file-format' ? e : code)),
+      onError: (code) => setError((e) => e ?? code),
+      background,
     })
     ctlRef.current = ctl
+    const wake = () => !document.hidden && ctl.wake()
+    document.addEventListener('visibilitychange', wake)
     return () => {
       gone = true
+      document.removeEventListener('visibilitychange', wake)
       ctl.destroy()
       adapter.destroy()
       detach()
@@ -93,11 +124,13 @@ export function Player({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [party, key])
 
-  // The owner was gone and is back: try again.
+  // The owner was gone and is back: try again. Once, so a file that never works doesn't load forever.
   const state = source?.state
+  const failed = useRef(false)
+  failed.current = error !== null && RETRY.includes(error)
   useEffect(() => {
-    if (media.kind === 'local' && !mine && state === 'ready' && error && error !== 'file-format') setAttempt((a) => a + 1)
-  }, [media.kind, mine, state, error])
+    if (state === 'ready' && failed.current) setAttempt((a) => a + 1)
+  }, [state])
 
   const who = owner ?? t.file.someone
   // What to say about a file from someone's computer, if anything.
@@ -108,8 +141,8 @@ export function Player({
         ? { text: t.file.pickAgain, pick: true, blocking: true }
         : source.state === 'waiting'
           ? { text: t.file.waiting(who), blocking: true }
-          : source.state === 'away'
-            ? { text: t.file.away, blocking: true }
+          : source.state === 'away' || source.state === 'far'
+            ? { text: source.state === 'away' ? t.file.away : t.file.far(who), blocking: true }
             : loading !== null
               ? { text: t.file.loading(Math.floor(loading * 100)), blocking: false }
               : null
@@ -121,11 +154,13 @@ export function Player({
   const bannerPop = usePresence(blocked && !error && !fileMsg, 200)
   const errPop = usePresence(error !== null && !fileBlocks, 200)
   const shownErr = error ?? lastError.current
+  const canSkip = snap.can.media && party.nextPlaylistItem() !== null
 
   return (
     <div className="screen">
       <div className="screen-player" ref={hostRef} />
       <Reactions party={party} />
+      {!error && !fileMsg && <AdBanner party={party} snap={snap} />}
       {filePop.mounted && shownFile && (
         <div className="screen-banner" role="status" data-leaving={filePop.leaving ? '' : undefined}>
           <p>{shownFile.text}</p>
@@ -147,6 +182,22 @@ export function Player({
       {errPop.mounted && shownErr && (
         <div className="screen-error" role="alert" data-leaving={errPop.leaving ? '' : undefined}>
           <p>{t.errors[shownErr] ?? t.errors['load-failed']}</p>
+          {(RETRY.includes(shownErr) || canSkip) && (
+            <div className="screen-error-actions">
+              {RETRY.includes(shownErr) && (
+                <button className="btn btn-secondary" type="button" onClick={() => setAttempt((a) => a + 1)}>
+                  <IconReload size={16} />
+                  {t.retry}
+                </button>
+              )}
+              {canSkip && (
+                <button className="btn btn-secondary" type="button" onClick={() => party.playNext()}>
+                  <IconSkipNext size={16} />
+                  {t.playlistNext}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

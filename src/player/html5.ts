@@ -82,19 +82,49 @@ export class VideoAdapter implements PlayerAdapter {
   }
 }
 
+/** How often a stream may stall on the network before we call it broken. */
+const HLS_RETRIES = 3
+
 /** Attach an HLS stream. Safari plays .m3u8 natively, other browsers need hls.js. */
-export async function attachHls(video: HTMLVideoElement, url: string): Promise<() => void> {
+export async function attachHls(video: HTMLVideoElement, url: string, onFail: () => void): Promise<() => void> {
   if (video.canPlayType('application/vnd.apple.mpegurl')) {
     video.src = url
     return () => {}
   }
-  const { default: Hls } = await import('hls.js')
+  let Hls: typeof import('hls.js').default
+  try {
+    Hls = (await import('hls.js')).default
+  } catch {
+    onFail()
+    return () => {}
+  }
   if (!Hls.isSupported()) {
     video.src = url
     return () => {}
   }
   const hls = new Hls()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let stalls = 0
+  let repaired = false
+  hls.on(Hls.Events.FRAG_LOADED, () => (stalls = 0))
+  hls.on(Hls.Events.ERROR, (_e, d) => {
+    if (!d.fatal) return
+    if (d.type === Hls.ErrorTypes.NETWORK_ERROR && hls.levels.length && stalls++ < HLS_RETRIES) {
+      timer = setTimeout(() => hls.startLoad(), 2000)
+      return
+    }
+    if (d.type === Hls.ErrorTypes.MEDIA_ERROR && !repaired) {
+      repaired = true
+      hls.recoverMediaError()
+      return
+    }
+    hls.destroy()
+    onFail()
+  })
   hls.loadSource(url)
   hls.attachMedia(video)
-  return () => hls.destroy()
+  return () => {
+    clearTimeout(timer)
+    hls.destroy()
+  }
 }

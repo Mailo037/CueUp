@@ -186,6 +186,25 @@ describe('Ads', () => {
     expect(b.state.rev).toBe(a.state.rev)
   })
 
+  it('stops at the place where the ad cut in, even if it took a moment to notice', async () => {
+    const a = s.add('a', { media: yt, started: true })
+    const b = s.add('b')
+    await flush()
+    a.play(0)
+    await flush()
+    s.clock += 62_500
+    b.setAd(true, 60)
+    await flush()
+    expect([a.expected(), b.expected()]).toEqual([60, 60])
+    // Nonsense doesn't move anyone.
+    b.setAd(false)
+    await flush()
+    s.clock += 70_000
+    b.setAd(true, 3)
+    await flush()
+    expect(a.expected()).toBeCloseTo(130, 0)
+  })
+
   it('brings CueUp 1.4 back to the right place, which knows nothing about ads', async () => {
     const a = s.add('a', { media: yt, started: true })
     const old = s.net.connect('old')

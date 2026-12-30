@@ -59,7 +59,7 @@ export class SyncController {
     player.on((e) => {
       if (this.dead) return
       if (e.type === 'error') return opts.onError?.(e.code)
-      if (e.type === 'ad') return this.setAd(e.on)
+      if (e.type === 'ad') return this.setAd(e.on, e.time)
       if (this.ad) return
       const s = party.state
       const playing = this.running()
@@ -113,12 +113,12 @@ export class SyncController {
     return this.party.state.playing && !this.party.held
   }
 
-  private setAd(on: boolean) {
+  private setAd(on: boolean, time?: number) {
     if (on === this.ad) return
     this.ad = on
     this.ownSeek = null
     this.setBlocked(false)
-    this.party.setAd(on)
+    this.party.setAd(on, time)
     if (!on) this.revert()
   }
 

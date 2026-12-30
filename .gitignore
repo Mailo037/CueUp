@@ -7,3 +7,5 @@ public/cueup-extension.zip
 .DS_Store
 test-results
 public/dev-*
+dist-e2e
+playwright-report

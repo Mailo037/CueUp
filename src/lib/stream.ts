@@ -35,17 +35,23 @@ function listen(sw: ServiceWorkerContainer) {
 
 async function controlled(sw: ServiceWorkerContainer): Promise<boolean> {
   if (sw.controller) return true
+  let reg: ServiceWorkerRegistration
   try {
     await sw.register('/sw.js')
-    await sw.ready
+    reg = await sw.ready
   } catch {
     return false
   }
   if (sw.controller) return true
   return new Promise((done) => {
-    const finish = () => done(!!sw.controller)
+    const finish = () => {
+      clearTimeout(timer)
+      done(!!sw.controller)
+    }
+    const timer = setTimeout(finish, 3000)
     sw.addEventListener('controllerchange', finish, { once: true })
-    setTimeout(finish, 3000)
+    // After a hard reload (Shift + reload) the page runs without its service worker, until it takes over.
+    reg.active?.postMessage({ t: 'claim' })
   })
 }
 

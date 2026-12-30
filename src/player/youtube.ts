@@ -1,5 +1,7 @@
 // Adapter for the YouTube IFrame player.
 // YouTube has no "seeked" event, so we watch the clock and treat jumps as seeks.
+// It doesn't report ads either. We read them from a clock that stands still (see frozen.ts).
+import { FrozenClock } from './frozen'
 import { Emitter, type PlayerAdapter, type PlayerError } from './types'
 
 /* Minimal typings for the parts of the YouTube API we use. */
@@ -12,6 +14,8 @@ interface YTPlayer {
   getPlayerState(): number
   getPlaybackRate(): number
   setPlaybackRate(r: number): void
+  /** Not documented, and missing in some versions. 1 means: an ad is playing. */
+  getAdState?(): number
   destroy(): void
 }
 interface YTNamespace {
@@ -58,6 +62,10 @@ export class YouTubeAdapter implements PlayerAdapter {
   private lastWall = 0
   private state = S.UNSTARTED
   private dead = false
+  private frozen = new FrozenClock()
+  private ad = false
+  /** The length of the video. An ad brings its own, much shorter one. */
+  private full = 0
   ready = false
 
   constructor(host: HTMLElement, videoId: string, start = 0) {
@@ -98,6 +106,8 @@ export class YouTubeAdapter implements PlayerAdapter {
       clearTimeout(this.pauseTimer)
       this.pauseTimer = null
     }
+    // Whoever pauses during an ad wants a break. That is a normal pause.
+    if (this.ad && s !== S.PLAYING && s !== S.BUFFERING) this.watchClock()
     if (s === S.PLAYING) this.ev.emit({ type: 'play' })
     else if (s === S.ENDED) this.ev.emit({ type: 'ended' })
     else if (s === S.PAUSED) {
@@ -113,11 +123,29 @@ export class YouTubeAdapter implements PlayerAdapter {
     if (!this.p) return
     const t = this.getTime()
     const wall = performance.now()
+    if (this.lookForAd(t, wall)) {
+      this.lastT = t
+      this.lastWall = wall
+      return
+    }
     const moving = this.state === S.PLAYING
     const advance = moving ? ((wall - this.lastWall) / 1000) * this.getRate() : 0
     if (Math.abs(t - this.lastT - advance) > 1.2) this.ev.emit({ type: 'seek', time: t })
     this.lastT = t
     this.lastWall = wall
+  }
+
+  private lookForAd(t: number, wall: number): boolean {
+    const d = this.getDuration()
+    const playing = this.state === S.PLAYING
+    const sure = this.p?.getAdState?.() === 1 || (playing && d > 0 && d <= 300 && d < this.full / 2)
+    if (!sure) this.full = Math.max(this.full, d)
+    const ad = this.frozen.look(playing, t, wall, sure)
+    if (ad !== this.ad) {
+      this.ad = ad
+      this.ev.emit({ type: 'ad', on: ad, time: this.frozen.at })
+    }
+    return ad
   }
 
   sync() {

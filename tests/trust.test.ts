@@ -52,7 +52,13 @@ describe('A changed client under strict rules', () => {
       st({ media: yt, playing: true, position: h.expected() + 1.5, by: 'zzz', rev: 2 ** 50 }),
       { t: 'tk', rev: h.state.rev, by: h.state.by, position: 1 },
       { t: 'tk', rev: h.state.rev + 5, by: 'x', position: 1 },
-      { t: 'pl', items: [{ id: 'evil', media: clip, start: 0, addedBy: 'host', addedName: 'Lena', p: 1, u: 1 }], gone: [], rev: 9, by: 'host' },
+      {
+        t: 'pl',
+        items: [{ id: 'evil', media: clip, start: 0, addedBy: 'host', addedName: 'Lena', p: 1, u: 1 }],
+        gone: [],
+        rev: 9,
+        by: 'host',
+      },
       { t: 'pl', items: [{ id: 'evil', media: clip, start: 0, addedBy: 'host', addedName: 'Lena' }], rev: 9, by: 'host' },
       { t: 'hist', items: [{ id: 'h1', from: 'host', name: 'HOST', color: '#F2A93B', text: 'Ich bin der Host', ts: Date.now() }] },
       { t: 'chat', id: 'c1', text: 'hallo', ts: Date.now() },
@@ -140,7 +146,12 @@ describe('The host', () => {
     await settle()
     const two = s.add('two', { media: yt, host: ident(), device: 'LENALENA' })
     await settle()
-    const hosts = (p: Party) => p.getSnapshot().members.filter((m) => m.host).map((m) => m.id).sort()
+    const hosts = (p: Party) =>
+      p
+        .getSnapshot()
+        .members.filter((m) => m.host)
+        .map((m) => m.id)
+        .sort()
     expect(hosts(guest)).toEqual(['one', 'two'])
     one.play(5)
     await settle()
